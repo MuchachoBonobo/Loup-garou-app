@@ -81,6 +81,22 @@ const LIBELLES_ETAPES_NUIT = {
 };
 function nuitRythmeeParMJ() { return !state.autoMode; }
 
+// Les prénoms des joueurs qui se réveillent à cette étape : le MJ les voit (photo et prénom) sur sa
+// carte « ▶ » avant de lancer l'étape, pour savoir qui regarder (demande d'Alexandre, 2026-12-13).
+const ROLE_DE_L_ETAPE = {
+  cupid: "Cupidon", sisters: "Sœurs", salvateur: "Salvateur", wolves: "Loup", seer: "Voyante",
+  petiteFille: "PetiteFille", corbeau: "Corbeau", witch: "Sorcière",
+};
+function quiSeReveille(etape) {
+  const ids = etape === "amoureux" ? state.lovers : ROLE_DE_L_ETAPE[etape] ? vivantsAvecRole(ROLE_DE_L_ETAPE[etape]) : [];
+  return ids.map(playerName).filter(n => n !== "?");
+}
+// La carte « ▶ » du MJ : l'étape qui attend son clic, et qui se réveillera
+function etapeEnAttentePourMJ() {
+  const etape = state.etapeNuitSuivante;
+  return { etape, libelle: LIBELLES_ETAPES_NUIT[etape], joueurs: quiSeReveille(etape) };
+}
+
 function allerEtapeNuit(etape, options) {
   // Partie gagnée à l'aube, écran de fin dans quelques secondes : la nuit est finie.
   // (Sinon un clic tardif — « Valider l'attaque », « J'ai terminé »… — relançait une aube.)
@@ -89,7 +105,7 @@ function allerEtapeNuit(etape, options) {
   if (sansPause || !nuitRythmeeParMJ() || !LIBELLES_ETAPES_NUIT[etape]) { lancerEtapeNuit(etape); return; }
   state.etapeNuitSuivante = etape;
   phases.setPhase("nightPause");
-  versMJ("etapeNuitEnAttente", { etape, libelle: LIBELLES_ETAPES_NUIT[etape] });
+  versMJ("etapeNuitEnAttente", etapeEnAttentePourMJ());
 }
 
 // Démarre réellement l'étape : messages propres au rôle puis changement de phase.
@@ -797,7 +813,7 @@ function handleMayorTransferChoice(socket, targetId) {
 // de chargement circulaire.
 Object.assign(module.exports, {
   // Nuit
-  ETAPES_NUIT, LIBELLES_ETAPES_NUIT, startNightSequence, doResolveNight, allerEtapeNuit, lancerEtapeNuit, etapeApres,
+  ETAPES_NUIT, LIBELLES_ETAPES_NUIT, etapeEnAttentePourMJ, startNightSequence, doResolveNight, allerEtapeNuit, lancerEtapeNuit, etapeApres,
   ouvrirNuit, lancerNuitAttendue, finAmoureux, demarrerTimerSoeurs, advanceAfterSeer, advanceAfterPetiteFille,
   montrerPartenaire, informerSorciere, annoncerCorbeau, envoyerRecapMJ,
   // Morts, tir du Chasseur, transmission d'écharpe

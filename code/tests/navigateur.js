@@ -57,7 +57,8 @@ const boutonJoueur = (action, id) => `#players button[onclick="${action}('${id}'
 
 // Serveur, navigateurs (un par téléphone), salon, lancement par le MJ et pilote du MJ
 async function preparer(navigateur, port, noms, composition) {
-  const serveur = await demarrerServeur(port);
+  // La Révélation des votes dure 4 s : assez pour que chaque écran la montre, sans allonger le test
+  const serveur = await demarrerServeur(port, { env: { REVELATION_MS: "4000" } });
   const ouvrir = async (nom, chemin) => {
     const ctx = await navigateur.createBrowserContext();   // stockage séparé : un téléphone chacun
     const page = await ctx.newPage();
@@ -243,22 +244,23 @@ async function partieVillage(P) {
     const hauteur = () => tel[dernier].evaluate(s => document.querySelector(s).getBoundingClientRect().top, contre);
     const hauteurAvant = await hauteur();
     for (const n of votants) if (n !== dernier) await clic(tel[n], n === condamne ? sien : contre);
-    // À 4 vivants ou moins, le vote est secret (le Dépouillement, 2026-11-15) : pas de voix sur les
-    // lignes, seulement « A voté » ; les bulletins s'ouvrent ensuite un par un
+    // Le vote est caché (2026-12-13) : pas de voix sur les lignes, seulement « A voté », et pas de
+    // « qui vote pour qui » ; ensuite, à 4 vivants ou moins, les bulletins s'ouvrent un par un (le
+    // Dépouillement), au-delà tous les votes s'affichent ensemble (la Révélation)
     const secret = votants.length <= 4;
-    if (secret) check(`jour ${num} : vote secret, pas de voix sur les lignes mais « A voté »`, await attendre(tel[dernier], ([j]) => document.querySelector(`.voix-ligne[data-joueur="${j}"]`).textContent.trim() === "" && document.getElementById("players").innerText.includes("A voté"), [idCondamne]));
-    else check(`jour ${num} : le nombre de voix est sur la ligne du joueur`, await attendre(tel[dernier], ([j, nb]) => document.querySelector(`.voix-ligne[data-joueur="${j}"]`).textContent.trim() === String(nb), [idCondamne, votants.length - 2]));
+    check(`jour ${num} : vote caché, pas de voix sur les lignes mais « A voté »`, await attendre(tel[dernier], ([j]) => document.querySelector(`.voix-ligne[data-joueur="${j}"]`).textContent.trim() === "" && document.getElementById("players").innerText.includes("A voté"), [idCondamne]));
     const hauteurApres = await hauteur();
     check(`jour ${num} : les votes reçus ne déplacent pas le bouton « Voter »`, Math.abs(hauteurApres - hauteurAvant) < 1, `${hauteurAvant} puis ${hauteurApres}`);
-    // Qui vote pour qui : sous les vivants, les morts en dessous (2026-11-19)
-    if (!secret) check(`jour ${num} : « qui vote pour qui » entre les vivants et les morts`, await attendre(tel[dernier], () => {
-      const panneau = document.getElementById("votesPanel"), vivants = document.querySelectorAll("#players .player-row"), mort = document.querySelector("#playersMorts .player-row");
-      if (getComputedStyle(panneau).display === "none" || !vivants.length || !mort) return false;
-      const r = panneau.getBoundingClientRect();
-      return vivants[vivants.length - 1].getBoundingClientRect().bottom <= r.top && r.bottom <= mort.getBoundingClientRect().top;
-    }));
+    check(`jour ${num} : pas de « qui vote pour qui » pendant le vote`, await tel[dernier].evaluate(() => getComputedStyle(document.getElementById("votesPanel")).display === "none"));
     await clic(tel[dernier], contre);
     await etapeMJ(`jour ${num} : MJ « Terminer le vote »`, "Terminer le vote");
+    if (!secret) {
+      check(`jour ${num} : la Révélation s'ouvre chez les vivants, les morts et le MJ`, await tous([...autres, ...morts.map(n => tel[n]), mj], p => affiche(p, p === mj ? "#mjRevelation" : "#revelationPanel", 15000)));
+      check(`jour ${num} : ${condamne} en tête, avec ses ${votants.length - 1} voix`, await attendre(autres[0], ([c, nb]) => {
+        const tete = document.querySelector("#revelationScene .rev-ligne.rev-tete");
+        return !!tete && tete.querySelector(".rev-nom").innerText === c && tete.querySelector(".rev-compte").innerText === String(nb);
+      }, [condamne, votants.length - 1]));
+    }
     if (secret) {
       check(`jour ${num} : le dépouillement s'ouvre chez les vivants et les morts`, await tous([...autres, ...morts.map(n => tel[n])], p => affiche(p, "#depouillementPanel", 20000)));
       for (let i = 1; i <= votants.length; i++) await bulletinMJ(`jour ${num}`, `(${i}/${votants.length})`);

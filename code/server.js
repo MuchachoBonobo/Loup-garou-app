@@ -186,7 +186,7 @@ io.on("connection", socket => {
       lovers: state.lovers,
       gameStats: state.gameStats,
       nightTarget: state.nightTarget ? { id: state.nightTarget, name: playerName(state.nightTarget) } : null,
-      etapeNuitLibelle: state.phase === "nightPause" ? roles.LIBELLES_ETAPES_NUIT[state.etapeNuitSuivante] : null,
+      etapeNuit: state.phase === "nightPause" && state.etapeNuitSuivante ? roles.etapeEnAttentePourMJ() : null,
       // État du vote du jour, pour griser les bons boutons d'une tablette rechargée
       voteEnCours:  state.phase === "day" && (!!state.voteTimer || !!(state.gamePaused && state.pausedVoteRemainingMs)),
       voteClos:     state.phase === "day" && (state.resolutionJourEnCours || state.dayResolutionPending),
@@ -204,6 +204,7 @@ io.on("connection", socket => {
       debat: votes.etatDebat(),   // tour de parole en cours
       idiotRevealed: !!state.idiotRevealed,   // il ne vote plus : la tablette ne l'attend pas
       depouillement: votes.etatDepouillement(),   // bulletins déjà ouverts, s'il est en cours
+      revelation: votes.etatRevelation(),         // votes affichés après un vote caché, s'ils le sont encore
     });
     if (state.tiebreakPending) socket.emit("tiebreakMJ", votes.egaliteEnCours());
     // Vote secret en cours : qui a déjà voté
@@ -403,6 +404,7 @@ io.on("connection", socket => {
   // ===== MAIRE =====
   socket.on("voteMayor",     target => votes.handleVoteMayor(socket, actuel(target)));
   socket.on("lockMayorVote", ()     => votes.handleLockMayorVote(socket));
+  socket.on("maireAuSort",   ()     => votes.handleMaireAuSort(socket));
 
   // ===== ÉGALITÉ TRANCHÉE PAR LE MAIRE =====
   socket.on("tiebreakChoice", targetId => votes.handleTiebreakChoice(socket, actuel(targetId)));
@@ -465,23 +467,24 @@ io.on("connection", socket => {
     const isPostGame   = (state.phase === "lobby" && Object.keys(state.roles).length > 0);
     if (!isDeadPlayer && !isMJSocket && !isPostGame) return;
     if (typeof text !== "string") return;
-    const name = isMJSocket ? "[MJ]" : playerName(socket.id);
     const cleanText = text.trim().slice(0, 200).replace(/[<>]/g, '');
-    const msg = { name, text: cleanText, ts: Date.now() };
-    if (!msg.text) return;
+    if (!cleanText) return;
+    // L'Idiot mort parle comme un idiot : les autres lisent ses messages déformés, lui en clair
+    const msg = isMJSocket ? { name: "[MJ]", text: cleanText, ts: Date.now() }
+      : isPostGame ? { name: playerName(socket.id), text: cleanText, ts: Date.now() } : S.messageDeChat(socket.id, cleanText);
     state.deadChatHistory.push(msg);
     if (state.deadChatHistory.length > 100) state.deadChatHistory.shift();
     if (isPostGame) {
-      io.emit("deadChatMsg", msg);
+      io.emit("deadChatMsg", S.messagePour(msg, null));
     } else {
-      state.deadPlayers.forEach(id => io.to(id).emit("deadChatMsg", msg));
-      versMJ("deadChatMsg", msg);
+      state.deadPlayers.forEach(id => io.to(id).emit("deadChatMsg", S.messagePour(msg, id)));
+      versMJ("deadChatMsg", S.messagePour(msg, null));
     }
   });
 
   socket.on("deadChatHistory", () => {
     if (state.deadPlayers.includes(socket.id) || isMJ(socket.id))
-      socket.emit("deadChatHistory", state.deadChatHistory);
+      socket.emit("deadChatHistory", state.deadChatHistory.map(m => S.messagePour(m, socket.id)));
   });
 
   // Première carte de nuit affichée sur un téléphone : la musique de nuit démarre chez le MJ
@@ -546,6 +549,7 @@ function resynchroniserApresReconnexion(socket) {
   // Vote secret : le joueur retrouve son propre vote ; dépouillement en cours : les bulletins déjà ouverts
   if (state.phase === "day" && state.voteSecret && state.votesDay[id]) socket.emit("monVoteJour", { cible: state.votesDay[id] });
   if (state.depouillement) socket.emit("depouillementEtat", votes.etatDepouillement());
+  if (state.revelation) socket.emit("revelationVotes", votes.etatRevelation());
   // Égalité en attente d'arbitrage : panneaux du maire et du MJ reconstruits
   if (state.tiebreakPending && state.mayor && state.tiebreakCandidates.length) {
     const egalite = votes.egaliteEnCours();

@@ -50,4 +50,13 @@ const AVATAR_PALETTE = ["rgb(var(--voyance-base))","rgb(var(--sang-base))","rgb(
 function couleurDuJoueur(nom) {
   return AVATAR_PALETTE[String(nom || "").split("").reduce((a, c) => a + c.charCodeAt(0), 0) % AVATAR_PALETTE.length];
 }
+// La photo d'un joueur en rond, ou son initiale sur sa couleur : cartes du MJ (maire, morts, réveils
+// de nuit — demande d'Alexandre, 2026-12-13). `gris` : un mort, comme sur les téléphones.
+function avatarJoueur(nom, photo, taille, gris = false) {
+  const t = Math.round(taille);
+  const echap = s => String(s == null ? "" : s).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const base = `width:${t}px;height:${t}px;border-radius:50%;flex-shrink:0;`;
+  if (photo) return `<img src="${echap(photo)}" alt="" style="${base}object-fit:cover;border:3px solid rgba(var(--blanc),0.5);${gris ? "filter:grayscale(0.5);" : ""}">`;
+  return `<div style="${base}background:${couleurDuJoueur(nom)};display:flex;align-items:center;justify-content:center;font-size:${Math.round(t * 0.42)}px;font-weight:bold;color:rgb(var(--blanc));${gris ? "opacity:0.7;" : ""}">${echap(Array.from(nom || "?")[0].toUpperCase())}</div>`;
+}
 function finDuVote(d) { return d.serverNow && d.endsAt ? d.endsAt + (Date.now() - d.serverNow) : d.endsAt; }

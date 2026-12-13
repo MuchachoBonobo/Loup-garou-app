@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/css/communs.css">
 <link rel="stylesheet" href="/css/mj.css">
 <link rel="stylesheet" href="/css/depouillement.css">
+<link rel="stylesheet" href="/css/revelation.css">
 </head>
 <body>
 
@@ -17,6 +18,9 @@
 
 <!-- Victoire constatée : le MJ la lance quand il a raconté (afficherVictoireAttendue) -->
 <button id="mjVictoireBouton" onclick="mjLancerVictoire()"></button>
+<!-- La Révélation : tous les votes du jour ensemble, regroupés par accusé (2026-12-13) -->
+<div id="mjRevelation" class="rev-ecran" style="z-index:9990;"><div id="mjRevelationScene" class="rev-scene"></div></div>
+
 <!-- LE DÉPOUILLEMENT : le MJ ouvre les bulletins du vote secret un par un, puis lance l'annonce -->
 <div id="mjDepouillement" style="display:none;position:fixed;left:0;right:0;bottom:0;top:0;z-index:9990;flex-direction:column;align-items:center;gap:14px;overflow-y:auto;padding:16px 16px 20px;background:radial-gradient(ellipse at 50% 30%,rgb(var(--or-fond)) 0%,rgb(var(--or-nuit)) 75%);">
   <div id="mjDepouillementScene" style="width:100%;max-width:340px;display:flex;margin-top:auto;"></div>
@@ -52,6 +56,8 @@
 <div class="section" id="mjSectionMayor">
   <div class="section-title">Vote du Maire</div>
   <div id="mayorVotes" style="margin-bottom:8px;min-height:20px;"><span style="color:rgb(var(--n4));font-size:12px;">—</span></div>
+  <!-- Personne ne veut être maire : le hasard désigne un vivant (Alexandre, 2026-12-13) -->
+  <button id="mjMaireAuSort" class="btn" onclick="maireAuSort()" style="display:none;padding:10px 14px;font-size:15px;">🎲 Tirer le maire au sort</button>
 </div>
 
 <!-- ⑤ LE JOUR — visible pendant la phase day uniquement -->
@@ -83,6 +89,9 @@
 <div id="etapeSuivanteCard" class="plein-ecran" style="display:none;z-index:9995;background:radial-gradient(ellipse at center,rgb(var(--lune-sombre)) 0%,rgb(var(--n0)) 100%);">
   <div style="font-size:64px;margin-bottom:12px;line-height:1;">🌙</div>
   <div id="etapeSuivanteLibelle" style="font-size:28px;font-weight:bold;color:rgb(var(--lune-clair));margin-bottom:26px;">…</div>
+  <!-- Qui se réveille : photo et prénom, pour savoir qui regarder (Alexandre, 2026-12-13) -->
+  <div id="etapeSuivanteJoueurs" style="display:flex;flex-wrap:wrap;justify-content:center;gap:18px;margin:-8px 0 22px;"></div>
+  <div id="etapeSuivanteRappel" style="display:none;max-width:420px;margin:-6px 0 22px;padding:10px 16px;border-radius:10px;border:1px solid rgba(var(--amour-vif),0.5);background:rgba(var(--amour-vif),0.12);color:rgb(var(--blanc));font-size:17px;line-height:1.5;">👆 Touche-les tous les deux : ils ouvrent les yeux et se regardent.</div>
   <button onclick="mjEtapeSuivante()" aria-label="Passer à l'étape suivante" style="padding:22px 72px;border-radius:14px;border:2px solid rgb(var(--lune-vif));background:rgba(var(--lune-vif),0.22);color:rgb(var(--blanc));font-size:30px;font-weight:bold;cursor:pointer;">
     ▶
   </button>
@@ -114,6 +123,7 @@
 <div id="mjVoteDeathCard" class="plein-ecran" style="display:none;z-index:9997;background:radial-gradient(ellipse at center,rgb(var(--braise-fond)) 0%,rgb(var(--braise-nuit)) 100%);">
   <div id="mjVoteDeathEmoji" style="font-size:56px;margin-bottom:10px;">⚖️</div>
   <div id="mjVoteDeathSubtitle" style="font-size:13px;color:rgb(var(--braise-vif));letter-spacing:2px;text-transform:uppercase;margin-bottom:8px;">Le verdict du village</div>
+  <div id="mjVoteDeathPhoto" style="margin:4px 0 12px;"></div>
   <div id="mjVoteDeathName" style="font-size:26px;font-weight:bold;color:rgb(var(--or-vif));margin-bottom:6px;"></div>
   <div id="mjVoteDeathRole" style="font-size:16px;color:rgb(var(--or-vif));margin-bottom:14px;"></div>
   <div id="mjVoteDeathNarr" style="max-width:480px;color:rgba(var(--blanc),0.82);line-height:1.6;font-size:14px;font-style:italic;margin-bottom:18px;"></div>
@@ -124,6 +134,15 @@
   <button id="mjVoteDeathContinuer" onclick="closeMjVoteDeathCard()" style="margin-top:4px;padding:12px 32px;border-radius:8px;border:1px solid rgba(var(--or-vif),0.45);background:rgba(var(--or-vif),0.1);color:rgb(var(--or-vif));font-size:14px;cursor:pointer;">
     Continuer
   </button>
+</div>
+
+<!-- Le maire désigné (élu, tiré au sort, successeur) : sa photo et son prénom, comme sur les
+     téléphones, pour l'annoncer (Alexandre, 2026-12-13) -->
+<div id="mjMaireCard" class="plein-ecran" style="display:none;z-index:9998;background:radial-gradient(ellipse at center,rgb(var(--or-fond)) 0%,rgb(var(--n0)) 100%);">
+  <div id="mjMaireSousTitre" style="font-size:13px;color:rgb(var(--or-vif));letter-spacing:2px;text-transform:uppercase;margin-bottom:16px;">👑 Nouveau maire</div>
+  <div id="mjMairePhoto" style="margin-bottom:14px;"></div>
+  <div id="mjMaireNom" style="font-size:30px;font-weight:bold;color:rgb(var(--or-vif));margin-bottom:24px;"></div>
+  <button onclick="fermerCarteMaire()" style="padding:12px 32px;border-radius:8px;border:1px solid rgba(var(--or-vif),0.45);background:rgba(var(--or-vif),0.1);color:rgb(var(--or-vif));font-size:14px;cursor:pointer;">Continuer</button>
 </div>
 
 <!-- La Main Levée (évènement du Conseil) : après avoir compté les mains, le MJ touche le condamné -->
@@ -357,6 +376,7 @@
 <script src="/socket.io/socket.io.js"></script>
 <script src="/js/communs.js"></script>
 <script src="/js/depouillement.js"></script>
+<script src="/js/revelation.js"></script>
 <script>
 const socket = io();
 // Un seul MJ pour le jeu : l'onglet qu'on regarde (2026-11-13). « Lancer le jeu » ouvre un onglet de
@@ -633,11 +653,13 @@ socket.on("mjDayRecap", data => {
   } else if (nd.length === 0) {
     nightHtml += `<div style="color:rgb(var(--n7));font-size:13px;font-style:italic;">Nuit silencieuse — aucune victime.</div>`;
   } else {
-    nightHtml += `<ul style="margin:0;padding-left:18px;color:rgb(var(--n8));font-size:14px;line-height:1.5;">`;
+    // Chaque mort avec sa photo, pour rebondir dessus en racontant (Alexandre, 2026-12-13)
+    nightHtml += `<div style="display:flex;flex-direction:column;gap:10px;color:rgb(var(--n8));font-size:15px;line-height:1.45;">`;
     nd.forEach(d => {
-      nightHtml += `<li><strong>${d.name}</strong> <span style="color:rgb(var(--n7));">(${nomDuRole(d.role)})</span> — ${causeEnTexte(d.cause)}</li>`;
+      nightHtml += `<div style="display:flex;align-items:center;gap:12px;">${avatarJoueur(d.name, photoDuJoueur(d.name), 64, true)}`
+        + `<div><strong style="font-size:17px;">${d.name}</strong> <span style="color:rgb(var(--n7));">(${nomDuRole(d.role)})</span><br>${causeEnTexte(d.cause)}</div></div>`;
     });
-    nightHtml += `</ul>`;
+    nightHtml += `</div>`;
     if (data.saved) {
       nightHtml += `<div style="margin-top:6px;color:rgb(var(--lune-vif));font-size:12px;">${saveLabel}.</div>`;
     }
@@ -723,6 +745,13 @@ socket.on("councilResolvedMJ", data => {
 
 socket.on("mayorAbdicated", data => {
   if (_mjAbdication) { _mjAbdication = null; majAbdication(); }
+  // La carte du nouveau maire (newMayor, juste avant) le dit sur son sous-titre ; le bandeau, caché
+  // dessous, ferait doublon (Alexandre, 2026-12-13)
+  const carte = document.getElementById("mjMaireCard");
+  if (carte && carte.style.display === "flex") {
+    document.getElementById("mjMaireSousTitre").textContent = data.forced ? `👑 ${data.oldMayorName} n'a pas tranché` : `👑 Abdication de ${data.oldMayorName}`;
+    return;
+  }
   const msg = data.forced
     ? `👑 ${data.oldMayorName} n'a pas tranché — ${data.newMayorName} hérite de l'écharpe.`
     : `👑 ${data.oldMayorName} a abdiqué en faveur de ${data.newMayorName}.`;
@@ -1200,7 +1229,7 @@ socket.on("phase", p=>{
     document.getElementById("mjTimerBar").style.display = "none";
   }
   refreshDayStateBanner();
-  if(p!=="chasseur") document.getElementById("chasseurPanel").style.display="none";
+  if(p!=="chasseur" && p!=="mayorTransfer") document.getElementById("chasseurPanel").style.display="none";
   updateNightBar(p);
   updateMJLayout(p);
   renderPlayers();   // les croix « retirer » n'existent qu'au salon
@@ -1274,7 +1303,7 @@ socket.on("gameEnd", msg=>{
   afficherVictoireAttendue(null);   // lancée (ou partie de filet) : le bouton disparaît
   // L'écran principal revient : les cartes restées ouvertes (aube, mort au vote ou tir) se ferment
   _mjPendingCouncilEvent = null;
-  closeDayRecapCard(); closeMjVoteDeathCard();
+  closeDayRecapCard(); closeMjVoteDeathCard(); fermerCarteMaire();
   document.getElementById("gameEndBanner").style.display="block";
   document.getElementById("gameEndBanner").innerText=msg;
   stopCountdown(); stopHeartbeat(); arreterCoeur();
@@ -1289,6 +1318,7 @@ socket.on("mjReconnected", state=>{
   _mjIdiotRevele = !!state.idiotRevealed;
   if (state.depouillement) { montrerDepouillementMJ(true); mjDep.etat(state.depouillement); majBoutonBulletin(0); }
   else montrerDepouillementMJ(false);
+  montrerRevelationMJ(state.revelation || null);
   if (state.mayor !== undefined) mayorId = state.mayor;
   _mjAbdication = state.abdication ? { nom: state.abdication.nom, enCours: false } : null;
   renderPlayers();   // croix « retirer » seulement au salon
@@ -1304,7 +1334,7 @@ socket.on("mjReconnected", state=>{
   _mjActionEnAttente = state.actionMJ || null;
   afficherAnnonceMatin(state.matin || null);
   { const lnc = document.getElementById("lancerNuitCard"); if (lnc) lnc.style.display = state.nuitEnAttente ? "flex" : "none"; }
-  if (state.phase === "nightPause") afficherEtapeSuivante(state.etapeNuitLibelle);
+  if (state.phase === "nightPause") afficherEtapeSuivante(state.etapeNuit);
   document.getElementById("mjPhaseDisplay").innerText=phaseLabel(state.phase||"lobby");
   updateNightBar(state.phase||"lobby");
   updateMJLayout(state.phase||"lobby");
@@ -1336,7 +1366,25 @@ function traduireIdsMJ(nouveauxJoueurs) {
 }
 socket.on("players", p=>{ traduireIdsMJ(p); players=p; renderPlayers(); renderRoles(); });
 socket.on("loversInfo", list=>{ loversIds=list; renderRoles(); });
-socket.on("newMayor", id=>{ const wasNull=!mayorId; mayorId=id; renderRoles(); majActionSuivante(); });
+socket.on("newMayor", (id, info)=>{
+  const ancien = mayorId; mayorId = id; renderRoles(); majActionSuivante();
+  // Le maire désigné, avec sa photo, comme sur les téléphones (pas pour un maire qui se reconnecte)
+  if (id && id !== ancien && !isGameOver && !(info && info.reconnexion)) {
+    montrerCarteMaire(id, info && info.auSort ? "🎲 Tiré au sort" : currentPhaseForBar === "mayorTransfer" ? "🏛️ Reçoit l'écharpe" : "👑 Nouveau maire");
+    document.getElementById("chasseurPanel").style.display = "none";   // le successeur est choisi
+  }
+});
+// ===== LE MAIRE DÉSIGNÉ (Alexandre, 2026-12-13 : « je disais félicitations sans savoir à qui ») =====
+function montrerCarteMaire(id, sousTitre) {
+  const p = players.find(x => x.id === id);
+  if (!p) return;
+  document.getElementById("mjMaireSousTitre").textContent = sousTitre;
+  document.getElementById("mjMairePhoto").innerHTML = avatarJoueur(p.name, p.photo, 150);
+  document.getElementById("mjMaireNom").textContent = p.name;
+  document.getElementById("mjMaireCard").style.display = "flex";
+}
+function fermerCarteMaire() { document.getElementById("mjMaireCard").style.display = "none"; }
+function maireAuSort() { socket.emit("maireAuSort"); }
 // Le maire, toujours visible dans l'en-tête du MJ (demande d'Alexandre, 2026-10-26)
 function afficherMaireMJ() {
   const el = document.getElementById("mjMaireAffiche");
@@ -1424,11 +1472,17 @@ socket.on("deadPlayers", dead=>{
   renderDayCounts(lastDayCounts||{});
 });
 
-socket.on("chasseurMustShoot", hunterId=>{
-  const h=players.find(p=>p.id===hunterId);
-  document.getElementById("chasseurPanel").style.display="block";
-  document.getElementById("chasseurInfo").innerHTML=h?`🔫 <strong>${h.name}</strong> choisit sa cible…`:"🔫 Le Chasseur choisit sa cible…";
-});
+// Le Chasseur qui vise, le maire mourant qui choisit son successeur : sa photo et son prénom, pour
+// savoir qui regarder pendant qu'il choisit (Alexandre, 2026-12-13)
+function montrerActionEnCours(id, emoji, suite, sansNom) {
+  const j = players.find(p => p.id === id), info = document.getElementById("chasseurInfo");
+  document.getElementById("chasseurPanel").style.display = "block";
+  info.style.cssText = "display:flex;align-items:center;gap:12px;font-size:16px;color:rgb(var(--braise-vif));";
+  info.innerHTML = j ? `${avatarJoueur(j.name, j.photo, 56)}<div>${emoji} <strong></strong> ${suite}</div>` : `<div>${emoji} ${sansNom}</div>`;
+  if (j) info.querySelector("strong").textContent = j.name;
+}
+socket.on("chasseurMustShoot", id => montrerActionEnCours(id, "🔫", "choisit sa cible…", "Le Chasseur choisit sa cible…"));
+socket.on("mayorMustTransfer", id => montrerActionEnCours(id, "🏛️", "choisit son successeur…", "Le maire choisit son successeur…"));
 
 socket.on("tiebreakMJ", data=>{
   const b=document.getElementById("tiebreakMJBanner"); b.style.display="block";
@@ -1449,9 +1503,14 @@ socket.on("autoResolve",   msg=>showAlert(msg, "success"));
 // Bob — Voyante », « 🤡 Bob est l'Idiot du village ! », « 💔 Bob meurt de chagrin. ») sont retirés aussi.
 let _mjVoteDeathAutoClose = null;
 // Carte MJ générique « une mort à annoncer » — vote du jour OU tir du Chasseur.
-function showMjDeathCard(emoji, subtitle, name, role, narrative) {
+// La photo d'un joueur, d'après son prénom (unique dans une partie) ; null s'il n'en a pas pris
+function photoDuJoueur(nom) { return (players.find(p => p.name === nom) || {}).photo || null; }
+
+// `vivant` : l'Idiot démasqué reste en vie, sa photo n'est pas grisée
+function showMjDeathCard(emoji, subtitle, name, role, narrative, vivant = false) {
   const card = document.getElementById("mjVoteDeathCard");
   if (!card) return;
+  document.getElementById("mjVoteDeathPhoto").innerHTML = name ? avatarJoueur(name, photoDuJoueur(name), 130, !vivant) : "";
   const emojiEl = document.getElementById("mjVoteDeathEmoji");
   const subEl   = document.getElementById("mjVoteDeathSubtitle");
   const nameEl  = document.getElementById("mjVoteDeathName");
@@ -1499,7 +1558,8 @@ function ajouterChagrinCarte(d) {
   if ([...zone.children].some(l => l.dataset.nom === d.name)) return;
   const ligne = document.createElement("div");
   ligne.dataset.nom = d.name;
-  ligne.innerHTML = `💔 <strong></strong> meurt de chagrin — <span></span>`;
+  ligne.style.cssText = "display:flex;align-items:center;justify-content:center;gap:12px;";
+  ligne.innerHTML = `${avatarJoueur(d.name, photoDuJoueur(d.name), 48, true)}<div>💔 <strong></strong> meurt de chagrin — <span></span></div>`;
   ligne.querySelector("strong").textContent = d.name;
   ligne.querySelector("span").textContent = nomDuRole(d.role);
   zone.appendChild(ligne);
@@ -1532,7 +1592,7 @@ socket.on("loversDeathInfo", data=>{ if(data.name) ajouterChagrinCarte(data); })
 // L'Idiot désigné par le village : sa carte, comme une mort, mais il reste en vie
 socket.on("idiotRevealed", data=>{
   _mjIdiotRevele = true;
-  showMjDeathCard("🤡", "Le verdict du village", data.name, nomDuRole("Idiot"), "Il reste en vie, mais ne vote plus.");
+  showMjDeathCard("🤡", "Le verdict du village", data.name, nomDuRole("Idiot"), "Il reste en vie, mais ne vote plus.", true);
 });
 socket.on("angeRevele", data=>showAlert(`👼 ${data.name} était l'Ange : il gagne seul !`, "success"));
 socket.on("stuckGame", data=>{
@@ -1546,7 +1606,7 @@ socket.on("chroniqueMJ", updateMJDeathLog);
 
 socket.on("gameReset", data=>{
   isGameOver = false; // Remis à false EN PREMIER pour éviter toute race condition
-  montrerDepouillementMJ(false); _mjIdiotRevele = false;
+  montrerDepouillementMJ(false); _mjIdiotRevele = false; fermerCarteMaire();
   deadIds=[]; loversIds=[]; mayorId=null; roles={};
   corbeauTarget=null; lastDayCounts={};
   const dc=document.getElementById("dayCounts"); if(dc) dc.innerHTML="";
@@ -1680,11 +1740,27 @@ document.querySelectorAll(".config-item input[type=number]").forEach(champ => {
 });
 // Nuit rythmée par le MJ : libellé de l'étape qui démarrera au clic
 // Carte « Passer à l'étape suivante » : à l'annonce de l'étape comme après un rechargement
-function afficherEtapeSuivante(libelle) {
-  document.getElementById("etapeSuivanteLibelle").textContent = libelle || "…";
+// data : { etape, libelle, joueurs: [prénoms de ceux qui se réveillent] }
+function afficherEtapeSuivante(data) {
+  const d = data || {}, joueurs = d.joueurs || [];
+  document.getElementById("etapeSuivanteLibelle").textContent = d.libelle || "…";
+  // Qui se réveille : le MJ sait qui regarder (Alexandre, 2026-12-13)
+  const taille = joueurs.length === 1 ? 120 : joueurs.length === 2 ? 100 : 76;
+  const zone = document.getElementById("etapeSuivanteJoueurs");
+  zone.innerHTML = "";
+  joueurs.forEach(nom => {
+    const bloc = document.createElement("div");
+    bloc.style.cssText = "display:flex;flex-direction:column;align-items:center;gap:8px;";
+    bloc.innerHTML = avatarJoueur(nom, photoDuJoueur(nom), taille) + `<div style="font-size:18px;font-weight:bold;color:rgb(var(--lune-clair));"></div>`;
+    bloc.lastChild.textContent = nom;
+    zone.appendChild(bloc);
+  });
+  zone.style.display = joueurs.length ? "flex" : "none";
+  // Les Amoureux ne savent pas encore qu'ils le sont : le MJ les touche pour qu'ils ouvrent les yeux
+  document.getElementById("etapeSuivanteRappel").style.display = d.etape === "amoureux" && joueurs.length ? "block" : "none";
   document.getElementById("etapeSuivanteCard").style.display = "flex";
 }
-socket.on("etapeNuitEnAttente", data => afficherEtapeSuivante(data && data.libelle));
+socket.on("etapeNuitEnAttente", data => afficherEtapeSuivante(data));
 // ===== RYTHME DU MJ : crépuscule et annonce du matin =====
 socket.on("nuitEnAttente", () => { const c = document.getElementById("lancerNuitCard"); if (c) c.style.display = "flex"; });
 function mjLancerNuit() {
@@ -1806,7 +1882,7 @@ function afficherVictoireAttendue(camp) {
 // ===== LE DÉPOUILLEMENT =====
 // Les mêmes bulletins que sur les téléphones ; le bouton ouvre le suivant, puis lance l'annonce
 // habituelle. Grisé pendant l'ouverture d'une enveloppe (2,65 s) : un double toucher ne saute rien.
-const mjDep = creerDepouillement(document.getElementById("mjDepouillementScene"), nom => (players.find(p => p.name === nom) || {}).photo);
+const mjDep = creerDepouillement(document.getElementById("mjDepouillementScene"), photoDuJoueur);
 let _mjDepAttente = null;
 function montrerDepouillementMJ(oui) {
   const ecran = document.getElementById("mjDepouillement");
@@ -1833,6 +1909,17 @@ function mjBulletinSuivant() {
 socket.on("depouillementDebut", d => { montrerDepouillementMJ(true); mjDep.debut(d); majBoutonBulletin(0); });
 socket.on("depouillementBulletin", b => { montrerDepouillementMJ(true); mjDep.bulletin(b); majBoutonBulletin(DEPOUILLEMENT_OUVERTURE_MS); });
 socket.on("depouillementFin", () => montrerDepouillementMJ(false));
+// La Révélation : les mêmes votes que les joueurs, au même moment (2026-12-13)
+const mjRev = creerRevelation(document.getElementById("mjRevelationScene"), photoDuJoueur);
+function montrerRevelationMJ(d) {
+  const ecran = document.getElementById("mjRevelation");
+  if (d) { const entete = document.getElementById("mjHeader"); ecran.style.top = (entete ? Math.max(0, entete.getBoundingClientRect().bottom) : 0) + "px"; mjRev.afficher(d); }
+  else mjRev.fermer();
+  ecran.style.display = d ? "flex" : "none";
+}
+socket.on("revelationVotes", d => montrerRevelationMJ(d));
+socket.on("revelationFin", () => montrerRevelationMJ(null));
+socket.on("phase", () => montrerRevelationMJ(null));
 window.addEventListener("resize", () => { if (document.getElementById("mjDepouillement").style.display === "flex") montrerDepouillementMJ(true); });
 
 function placerBoutonVictoire() {
@@ -1870,6 +1957,9 @@ function majActionSuivante() {
   const a = actionSuivanteMJ();
   const votesLoups = document.getElementById("wolfVotes");
   if (votesLoups) votesLoups.style.display = currentPhaseForBar === "wolves" ? "block" : "none";
+  // « 🎲 Tirer le maire au sort » : tant que l'élection n'a pas désigné de maire, comme « Valider le Maire »
+  const auSort = document.getElementById("mjMaireAuSort");
+  if (auSort) auSort.style.display = currentPhaseForBar === "mayorVote" && !mayorId ? "" : "none";
   barre.style.display = a ? "block" : "none";
   if (!a) return;
   btn.textContent = a.libelle;

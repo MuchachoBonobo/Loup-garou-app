@@ -11,6 +11,7 @@
 <link rel="stylesheet" href="/css/communs.css">
 <link rel="stylesheet" href="/css/player.css">
 <link rel="stylesheet" href="/css/depouillement.css">
+<link rel="stylesheet" href="/css/revelation.css">
 </head>
 <body>
 
@@ -156,6 +157,8 @@
 </div>
 
 <!-- LE DÉPOUILLEMENT : les bulletins du vote secret s'ouvrent un par un (js/depouillement.js) -->
+<!-- La Révélation : tous les votes du jour ensemble, regroupés par accusé (2026-12-13) -->
+<div id="revelationPanel" class="rev-ecran"><div id="revelationScene" class="rev-scene"></div></div>
 <div id="depouillementPanel" class="plein-ecran" style="display:none;z-index:9400;justify-content:flex-start;padding:22px 16px 20px;overflow-y:auto;background:radial-gradient(ellipse at 50% 30%,rgb(var(--or-fond)) 0%,rgb(var(--or-nuit)) 75%);"></div>
 
 <!-- VOILE DE NUIT : masque l'écran des joueurs non-actifs pendant les phases nocturnes -->
@@ -308,6 +311,7 @@
 <script src="/socket.io/socket.io.js"></script>
 <script src="/js/communs.js"></script>
 <script src="/js/depouillement.js"></script>
+<script src="/js/revelation.js"></script>
 <script>
 const socket = io();
 
@@ -2065,6 +2069,19 @@ socket.on("depouillementDebut", d => { montrerDepouillement(true); depouillement
 socket.on("depouillementBulletin", b => { montrerDepouillement(true); depouillement.bulletin(b); });
 socket.on("depouillementEtat", d => { if (!d) return; montrerDepouillement(true); depouillement.etat(d); });
 socket.on("depouillementFin", () => montrerDepouillement(false));
+
+// ===== LA RÉVÉLATION (2026-12-13) =====
+// Après un vote caché, tous les votes ensemble quelques secondes, puis la carte du verdict habituelle
+const revelation = creerRevelation(document.getElementById("revelationScene"), nom => (players.find(p => p.name === nom) || {}).photo);
+function montrerRevelation(d) {
+  const panneau = document.getElementById("revelationPanel");
+  if (!panneau) return;
+  panneau.style.display = d ? "flex" : "none";
+  if (d) revelation.afficher(d); else revelation.fermer();
+}
+socket.on("revelationVotes", d => montrerRevelation(d));
+socket.on("revelationFin", () => montrerRevelation(null));
+socket.on("phase", () => montrerRevelation(null));
 
 socket.on("hasVotedConfirm", data=>{
   // Phrase en double retirée (Alexandre, 2026-11-19) : « ✅ Vote enregistré — X » — le ✅ est déjà sur la ligne

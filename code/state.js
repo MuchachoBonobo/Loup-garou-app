@@ -54,7 +54,7 @@ function partieNeuve() {
     // Le Dépouillement (2026-11-15) : dès qu'il reste 4 vivants, le vote du jour est secret (on ne
     // voit que qui a voté), puis les bulletins sont ouverts un par un sur tous les écrans.
     // `depouillement` : { bulletins, revele, vivants, dernierAt } pendant l'ouverture.
-    voteSecret: false, depouillement: null, depouillementTimeout: null,
+    voteSecret: false, depouillement: null, depouillementTimeout: null, revelation: null, revelationTimeout: null,
     // Ce que la clôture du vote du jour a fait (votes.resolveDayVote, handleMainLevee) : { corbeau, journal }.
     // Sauvegardé : une reprise après plantage avant le verdict le défait, et le MJ relance le vote
     // (votes.annulerClotureApresPlantage). Remis à null par setPhase.
@@ -300,6 +300,31 @@ function remplacerIdentifiant(ancien, nouveau, role) {
   state.aliasIds[ancien] = nouveau;
 }
 
+// ===== L'IDIOT DU VILLAGE PARLE COMME UN IDIOT (demande d'Alexandre, 2026-12-13) =====
+// Mort (chat des morts) ou démasqué par le vote (chat d'un évènement), ses messages arrivent chez
+// les autres avec toutes les voyelles remplacées par une seule, tirée à chaque message
+// (« Je pense que c'est Marie » → « Ji pinsi qii c'ist Miri ») ; lui les voit normaux.
+const VOYELLES = /[aeiouàâäéèêëîïôöùûü]/gi;
+function deformerCommeLIdiot(texte, voyelle = auHasard(["a", "i", "o", "u"])) {
+  return texte.replace(VOYELLES, c => (c === c.toLowerCase() ? voyelle : voyelle.toUpperCase()));
+}
+function parleCommeLIdiot(id) {
+  return state.roles[id] === "Idiot" && (state.deadPlayers.includes(id) || !!state.idiotRevealed);
+}
+// Un message de chat { name, text, ts } : déformé pour les autres si son auteur parle comme l'Idiot,
+// l'original gardé à part (`original`, jamais envoyé tel quel à un autre que lui)
+function messageDeChat(id, texte) {
+  const msg = { name: playerName(id), text: texte, ts: Date.now() };
+  if (parleCommeLIdiot(id)) { msg.original = texte; msg.text = deformerCommeLIdiot(texte); }
+  return msg;
+}
+// Ce message tel que le voit `destinataire` (identifiant) : l'Idiot lit le sien en clair
+function messagePour(msg, destinataire) {
+  if (msg.original === undefined) return msg;
+  const { original, ...pourTous } = msg;
+  return destinataire && playerName(destinataire) === msg.name ? { ...pourTous, text: original } : pourTous;
+}
+
 module.exports = {
   state, partieNeuve, idActuel, remplacerIdentifiant,
   // Constantes
@@ -313,5 +338,6 @@ module.exports = {
   // Helpers
   alivePlayers, vivantsSauf, computeCounts, hasRole, isMJ, playerName, fisherYates, auHasard, versMJ,
   joueursAvecRole, vivantsAvecRole, partieGagnee, oublierTransfert, infosSalvateur, infosCorbeau, visionComplete, entreeRegistre,
+  deformerCommeLIdiot, messageDeChat, messagePour,
   resetActivity, buildFullState,
 };

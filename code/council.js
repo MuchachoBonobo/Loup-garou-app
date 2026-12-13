@@ -10,7 +10,7 @@
 // issue. Un évènement est neutre pour les deux camps, visible, appliqué par le jeu de préférence, et
 // ne désigne jamais un joueur (le choix des morts, qui savent tout, trahirait un innocent).
 
-const { state, isMJ, alivePlayers, vivantsSauf, playerName, fisherYates, auHasard, versMJ, BOT_MIN_DELAY_MS, BOT_MAX_DELAY_MS } = require('./state');
+const { state, isMJ, alivePlayers, vivantsSauf, playerName, fisherYates, auHasard, versMJ, messageDeChat, messagePour, BOT_MIN_DELAY_MS, BOT_MAX_DELAY_MS } = require('./state');
 const lights = require('./lights');
 const log    = require('./logger');
 
@@ -563,15 +563,17 @@ function handleSilentDayChat(socket, payload) {
   const text = (payload && typeof payload.text === "string") ? payload.text : "";
   const clean = text.trim().slice(0, 200).replace(/[<>]/g, '');
   if (!clean) return;
-  const msg = { name: playerName(socket.id), text: clean, ts: Date.now() };
+  // L'Idiot démasqué parle comme un idiot : les autres lisent ses messages déformés, lui en clair
+  const msg = messageDeChat(socket.id, clean);
   state.silentDayChatHistory.push(msg);
   if (state.silentDayChatHistory.length > 200) state.silentDayChatHistory.shift();
-  state.io.emit("silentDayChatMsg", msg);
+  socket.emit("silentDayChatMsg", messagePour(msg, socket.id));
+  socket.broadcast.emit("silentDayChatMsg", messagePour(msg, null));
 }
 
 function handleSilentDayChatHistory(socket) {
   if (state.activeCouncilEvent !== "silencedVoices") return;
-  socket.emit("silentDayChatHistory", state.silentDayChatHistory);
+  socket.emit("silentDayChatHistory", state.silentDayChatHistory.map(m => messagePour(m, socket.id)));
 }
 
 module.exports = {
