@@ -150,13 +150,28 @@ async function decouvrirRoles({ tel, pages }, [loup, compagnon] = [], [soeur, au
 }
 
 // Élection du maire : tout le monde vote pour `maire`, qui vote pour `sonVote`
-async function election({ tel, pages, noms, id, etapeMJ }, maire, sonVote) {
+async function election({ mj, tel, pages, noms, id, etapeMJ }, maire, sonVote) {
   console.log("\n▶ Élection du maire");
+  // D'abord les discours : le village chez le MJ seul, les téléphones en attente
+  check("téléphones : l'écran d'attente de l'élection", await tous(pages, p => attendre(p, () => getComputedStyle(document.getElementById("dayDebateScreen")).display !== "none" && document.getElementById("ddTitre").innerText.includes("maire"))));
+  check("pas encore de bouton « Voter »", await tous(pages, p => p.evaluate(() => !document.querySelector('#players button[onclick^="voteMayor"]'))));
+  const lireVillage = () => mj.evaluate(() => [document.getElementById("mjVillageNom").innerText, document.getElementById("mjVillagePhrase").innerText]);
+  const [village, phrase] = await lireVillage();
+  check("MJ : le village et sa phrase à lire", await affiche(mj, "#mjVillage") && village.startsWith("Village") && phrase.length > 20, village + " / " + phrase);
+  await clic(mj, "#mjAutreVillage");
+  check("« Autre village » en change", await attendre(mj, v => document.getElementById("mjVillageNom").innerText !== v, village));
+  const [choisi] = await lireVillage();
+  check("aucun téléphone ne connaît le village", await tous(pages, p => p.evaluate(v => !document.documentElement.innerHTML.includes(v), choisi)));
+  await etapeMJ("MJ : « Lancer le vote » en haut", "Lancer le vote");
+  check("le vote ouvert, l'écran d'attente s'efface", await tous(pages, p => attendre(p, () => getComputedStyle(document.getElementById("dayDebateScreen")).display === "none")));
+  check("plus de « Autre village » pendant le vote", await mj.evaluate(() => getComputedStyle(document.getElementById("mjAutreVillage")).display === "none"));
   check("les boutons « Voter » du maire sont là", await tous(pages, p => attendre(p, n => document.querySelectorAll('#players button[onclick^="voteMayor"]').length === n, noms.length - 1)));
   const pourLeMaire = boutonJoueur("voteMayor", await id(maire));
   for (const n of noms) if (n !== maire) await clic(tel[n], pourLeMaire);
   await clic(tel[maire], boutonJoueur("voteMayor", await id(sonVote)));
+  await sleep(1100);   // double toucher ignoré par le serveur juste après l'ouverture
   await etapeMJ("MJ : « Valider le Maire » en haut", "Valider le Maire");
+  check("MJ : la carte du maire nomme le village", await attendre(mj, v => document.getElementById("mjMaireSousTitre").textContent.toLowerCase().includes(v.toLowerCase()), choisi));
   check("la carte du maire s'affiche partout", await tous(pages, p => attendre(p, () => document.getElementById("mayorCard").hasAttribute("data-open"))));
 }
 

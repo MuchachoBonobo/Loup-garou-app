@@ -45,6 +45,9 @@ function partieNeuve() {
 
     // Votes
     votesDay: {}, votesWolf: {}, mayorVote: {}, voteMode: 1,
+    // Élection du maire : les candidats parlent d'abord, sur le village tiré au sort ({ nom, phrase },
+    // montré au MJ seulement), puis le MJ ouvre le vote (votes.preparerElection)
+    village: null, voteMaireOuvert: false,
     voteTimer: null, voteTimerEnd: null, voteDureeMs: null, lockedVoters: new Set(), voteRateLimit: new Map(),
     dayResolutionPending: false,
     // Vote du jour clos, résultat en cours d'annonce (suspense, égalité à trancher) : les
@@ -235,6 +238,7 @@ function buildFullState(socketId) {
     voteSecret:   !!state.voteSecret,
     votantsJour:  state.voteSecret ? Object.keys(state.votesDay).filter(v => !v.startsWith("__corbeau")) : [],
     mayorVote:    state.mayorVote,
+    voteMaireOuvert: state.voteMaireOuvert,
     voteTimerEnd: state.voteTimerEnd,
     voteDureeMs:  state.voteDureeMs,
     voteMode:     state.voteMode,

@@ -181,6 +181,7 @@ io.on("connection", socket => {
     socket.emit("mjReconnected", {
       phase: state.phase,
       mayor: state.mayor,
+      election: votes.etatElection(),   // le village à lire, le vote ouvert ou non
       abdication: council.abdicationEnAttente(),
       deadPlayers: state.deadPlayers.map(id => ({ id, name: playerName(id), role: state.roles[id] })),
       lovers: state.lovers,
@@ -403,6 +404,8 @@ io.on("connection", socket => {
 
   // ===== MAIRE =====
   socket.on("voteMayor",     target => votes.handleVoteMayor(socket, actuel(target)));
+  socket.on("mjOuvrirVoteMaire", () => votes.handleOuvrirVoteMaire(socket));
+  socket.on("mjAutreVillage",    () => votes.handleAutreVillage(socket));
   socket.on("lockMayorVote", ()     => votes.handleLockMayorVote(socket));
   socket.on("maireAuSort",   ()     => votes.handleMaireAuSort(socket));
 

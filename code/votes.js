@@ -12,6 +12,7 @@ const log     = require('./logger');
 const lights  = require('./lights');
 const { buildDeathNarrative } = require('./death-narratives');
 const council = require('./council');
+const { tirerVillage } = require('./villages');
 
 // Garde-fou : si le Maire ne tranche jamais une égalité (mort, déconnecté,
 // absent), on départage automatiquement au hasard après ce délai.
@@ -77,6 +78,27 @@ function resolveVoteWithTiebreak(counts, context, onResolved, sansVote = false) 
     trancherEgalite(auHasard(state.tiebreakCandidates));
   }, TIEBREAK_TIMEOUT_MS);
 }
+
+// ===== ÉLECTION DU MAIRE : LE VILLAGE, PUIS LE VOTE =====
+// Entrée dans l'élection (phases.setPhase). Avec un MJ : un village est tiré, il lit sa question, les
+// candidats parlent, puis il ouvre le vote ; d'ici là les téléphones attendent. Sans MJ, personne ne
+// lit : pas de village, et le vote s'ouvre tout de suite. Reprise après plantage (`nouvelle` faux) :
+// le village et le vote déjà ouvert sont gardés.
+function preparerElection(nouvelle) {
+  if (nouvelle) { state.village = null; state.voteMaireOuvert = false; }
+  if (state.autoMode) state.voteMaireOuvert = true;
+  else if (!state.village) state.village = tirerVillage();
+  if (state.voteMaireOuvert) state.io.emit("voteMaireOuvert");
+  publierElection();
+}
+// L'élection telle que la tablette la montre (aussi renvoyée à une tablette rechargée)
+function etatElection() {
+  return state.phase === "mayorVote" ? { village: state.village, ouvert: state.voteMaireOuvert } : null;
+}
+function publierElection() { versMJ("electionMaire", etatElection()); }
+// Entre « Lancer le vote » et « Valider le Maire » (même bouton, en haut de la tablette)
+const OUVERTURE_ECART_MS = 1000;
+let ouvertureVoteMaireAt = 0;
 
 // ===== LOCK MAIRE / LOUPS =====
 // `auSort` : le MJ tire le maire au sort parmi les vivants, sans tenir compte des voix (« 🎲 », quand
@@ -594,7 +616,7 @@ function voteTropRapide(id) {
 }
 
 function handleVoteMayor(socket, target) {
-  if (state.phase !== "mayorVote" || state.deadPlayers.includes(socket.id)) return;
+  if (state.phase !== "mayorVote" || !state.voteMaireOuvert || state.deadPlayers.includes(socket.id)) return;
   if (target === socket.id) return;  // pas d'auto-vote au maire
   if (voteTropRapide(socket.id)) return;
   state.mayorVote[socket.id] = target;
@@ -603,8 +625,26 @@ function handleVoteMayor(socket, target) {
   checkMayorAutoLock();
 }
 
+// « 🗳️ Lancer le vote » : les téléphones passent de l'attente à la liste des joueurs
+function handleOuvrirVoteMaire(socket) {
+  if (!isMJ(socket.id) || state.phase !== "mayorVote" || state.mayor || state.voteMaireOuvert) return;
+  state.voteMaireOuvert = true;
+  ouvertureVoteMaireAt = Date.now();
+  log.info('vote du maire ouvert', state.village ? state.village.nom : '');
+  state.io.emit("voteMaireOuvert");
+  publierElection();
+  phases.runBotsForPhase("mayorVote");
+}
+// « 🔄 Autre village » : tant que le vote n'est pas ouvert
+function handleAutreVillage(socket) {
+  if (!isMJ(socket.id) || state.phase !== "mayorVote" || state.mayor || state.voteMaireOuvert) return;
+  state.village = tirerVillage();
+  publierElection();
+}
+
 function handleLockMayorVote(socket) {
-  if (!isMJ(socket.id)) return;
+  // Un double toucher sur « Lancer le vote » validait aussitôt une urne vide : partie sans maire
+  if (!isMJ(socket.id) || !state.voteMaireOuvert || Date.now() - ouvertureVoteMaireAt < OUVERTURE_ECART_MS) return;
   performLockMayorVote();
 }
 function handleMaireAuSort(socket) {
@@ -809,12 +849,12 @@ function handleMainLevee(socket, cibleId) {
 Object.assign(module.exports, {
   // Core
   clearVoteTimer, oublierEgalite, egaliteEnCours,
-  performLockMayorVote, performLockWolfVotes,
+  performLockMayorVote, performLockWolfVotes, preparerElection, etatElection,
   startDayVote, resolveDayVote, etatDepouillement, programmerDepouillement, lumiereDepouillement, annulerClotureApresPlantage,
   etatRevelation, suspendreRevelation, reprendreRevelation,
   publierVotesDuJour, publierVotesDuMaire, publierVotesDesLoups,
   // Handlers socket
-  handleVoteMayor, handleLockMayorVote, handleMaireAuSort,
+  handleVoteMayor, handleOuvrirVoteMaire, handleAutreVillage, handleLockMayorVote, handleMaireAuSort,
   handleStartVote, handleVoteDay, handleLockDayVotes, handleSkipDayVote,
   handleVoteWolf, handleLockWolfVotes,
   handleTiebreakChoice, handleBulletinSuivant,

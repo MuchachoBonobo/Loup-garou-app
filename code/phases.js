@@ -99,6 +99,7 @@ function setPhase(p) {
     state.io.emit("councilEventEnd");
   }
 
+  if (p === "mayorVote") votes.preparerElection(previousPhase !== p);
   if (p === "wolves") versMJ("soundPlay", "wolves");
 
   // Chasseur, transmission d'écharpe : avec un MJ, l'action attend son clic (ouvrirActionMJ) —
@@ -335,8 +336,8 @@ function runBotsForPhase(p) {
   if (aliveBots.length === 0) return;
   const robotAvecRole = r => aliveBots.find(b => state.roles[b.id] === r);
 
-  // Vote du Maire
-  if (p === "mayorVote") {
+  // Vote du Maire : une fois ouvert (par le MJ, votes.handleOuvrirVoteMaire)
+  if (p === "mayorVote" && state.voteMaireOuvert) {
     aliveBots.forEach(bot => {
       scheduleBot(() => {
         if (state.phase !== "mayorVote" || state.deadPlayers.includes(bot.id) || state.mayorVote[bot.id]) return;

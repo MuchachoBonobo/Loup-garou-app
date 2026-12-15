@@ -5,7 +5,7 @@
 // Lancement : npm run test:rythme   (~2 min, serveur jetable sur le port 3105)
 "use strict";
 const path = require("path"), fs = require("fs");
-const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur } = require("./outils");
+const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur, ouvrirVoteMaire, validerMaire } = require("./outils");
 const PORT = 3105;
 const { check, bilan, arret } = compteur();
 let srv = null;
@@ -76,9 +76,10 @@ async function nouveauMJ(reprise) {
   mj.emit("assignRoles", { loup: 1, autoMode: false, mjPilotedDay: true });
   const role = await roleP;
   check("le téléphone sait que la nuit attend le MJ (yourRole.nuitParMJ)", role.nuitParMJ === true, role.nuitParMJ);
-  await sleep(2500);
+  await ouvrirVoteMaire(mj);
+  await sleep(1400);
   const crep1 = attendre(mj, "nuitEnAttente", 9000);
-  mj.emit("lockMayorVote");
+  await validerMaire(mj);
   await crep1;
   await sleep(3000);
   check("toujours au crépuscule 3 s après (la nuit ne démarre pas seule)", evMJ.phases[evMJ.phases.length - 1] === "crepuscule", evMJ.phases.slice(-3));

@@ -5,7 +5,7 @@
 // dont la transmission d'écharpe attend à son tour le MJ. Vérifie aussi l'annonce du tir.
 // Lancement : npm run test:rythme (après tests/rythme-mj.js) ou node tests/annonces-mj.js
 "use strict";
-const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, arrive, piloterMJ, compteur } = require("./outils");
+const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, arrive, piloterMJ, compteur, ouvrirVoteMaire, validerMaire } = require("./outils");
 const PORT = 3106;
 const { check, bilan, arret } = compteur();
 
@@ -44,9 +44,9 @@ const { check, bilan, arret } = compteur();
   console.log(`  (loup ${loup}, chasseur ${chasseur}, maire visé ${maire})`);
 
   console.log("\n▶ Élection du maire, nuit : le loup tue le Chasseur");
+  await ouvrirVoteMaire(mj);
   noms.forEach(n => J[n].s.emit("voteMayor", id(maire)));
-  await sleep(600);
-  mj.emit("lockMayorVote");
+  await validerMaire(mj);
   await attendre(mj, "nuitEnAttente", 9000);
   mj.emit("mjLancerNuit");
   await attendrePhase(mj, "wolves");

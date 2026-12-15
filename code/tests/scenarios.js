@@ -9,7 +9,7 @@
  */
 
 "use strict";
-const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, arrive, piloterMJ, compteur } = require("./outils");
+const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, arrive, piloterMJ, compteur, ouvrirVoteMaire, validerMaire } = require("./outils");
 const { buildBadges } = require("../badges");
 
 const TEST_PORT = 3099;
@@ -68,10 +68,10 @@ async function preparerPartie(all, names, composition, choisirMaire = players =>
 
   // Tous votent pour le futur maire ; le MJ valide aussitôt
   const maire = choisirMaire(players, roleOf);
+  await ouvrirVoteMaire(mj);
   players.forEach(p => { if (p !== maire) p.s.emit("voteMayor", maire.s.id); });
-  await sleep(100);
   const newMayorP = attendre(players[0].s, "newMayor", 6000);
-  mj.emit("lockMayorVote");
+  validerMaire(mj);
   await newMayorP;
 
   const wolvesP = attendrePhase(players[0].s, "wolves");
@@ -760,10 +760,10 @@ const s20 = () => scenario("S20", "Partie relancée juste après l'élection du 
     await voteP;
   };
   await lancer();
+  await ouvrirVoteMaire(mj);
   joueurs.slice(1).forEach(s => s.emit("voteMayor", joueurs[0].id));
-  await sleep(100);
   const eluP = attendre(joueurs[0], "newMayor", 6000);
-  mj.emit("lockMayorVote");
+  validerMaire(mj);
   await eluP;
   await lancer();
   const phases = [];

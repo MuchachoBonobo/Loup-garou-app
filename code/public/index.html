@@ -471,6 +471,8 @@ let mayorCounts={}, dayCounts={}, wolfVotes={};
 let votesDayDetail={};
 let corbeauVotesTarget=null;
 let mayorVotedSet = new Set();
+// Élection du maire : le MJ a ouvert le vote ; avant, l'écran d'attente (updateDayDebateScreen)
+let voteMaireOuvert = false;
 let nightVictimId=null, isChasseurDead=false;
 let mayorTransferPending = false;
 // Maire mourant : lui seul rouvre le panneau de transmission après la carte de l'aube
@@ -1183,6 +1185,7 @@ socket.on("reconnected", state => {
   mayorVotedSet.clear();
   if(state.mayorVote) Object.keys(state.mayorVote).forEach(id=>mayorVotedSet.add(id));
   myMayorVote = state.myMayorVoteId || null;
+  voteMaireOuvert = !!state.voteMaireOuvert;
   myDayVote   = state.myDayVoteId   || null;
   hasVotedLocked = !!state.isVoteLocked;
   requestWakeLock();
@@ -1274,6 +1277,7 @@ function rafraichirPanneauPetiteFille(){
 }
 socket.on("players", p=>{ traduireIdsApresReconnexion(p); players=p; renvoyerMaPhoto(p); rafraichirPanneauPetiteFille(); renderInfoPanel(); scheduleRender(); });
 socket.on("mayorCountsPublic", c=>{ mayorCounts=c; renderVotesPanel(); scheduleRender(); });
+socket.on("voteMaireOuvert", ()=>{ voteMaireOuvert=true; vibrateIfDay([100, 50, 100]); updateDayDebateScreen(); scheduleRender(); });
 socket.on("mayorVoted", voterId=>{ mayorVotedSet.add(voterId); scheduleRender(); });
 socket.on("dayCountsPublic",   c=>{ dayCounts=c;   renderVotesPanel(); majVoixSurLesLignes(); updateDeadVoteView(); });
 socket.on("votesDayPublic",    d=>{
@@ -1343,6 +1347,7 @@ let evenementDuJour = null;
 const DD_TEXTES = {
   defaut:   { soleil: "☀️", titre: "Parlez entre vous.", texte: "" },
   voteMute: { soleil: "🤐", titre: "Silence.", texte: "" },
+  election: { soleil: "🏛️", titre: "Qui veut être maire ?", texte: "" },
   crepuscule: { soleil: "🌆", titre: "La nuit approche.", texte: "" }
 };
 function updateDayDebateScreen() {
@@ -1350,18 +1355,20 @@ function updateDayDebateScreen() {
   if (!screen) return;
   // Crépuscule : le village attend que le MJ lance la nuit
   const crepuscule = phase === "crepuscule";
-  const voteRunning = !crepuscule && currentVoteMode !== 0;  // vote en cours côté joueur
+  // Élection : les candidats parlent, le vote n'est pas encore ouvert
+  const election = phase === "mayorVote" && !voteMaireOuvert && !mayor;
+  const voteRunning = phase === "day" && currentVoteMode !== 0;  // vote en cours côté joueur
   // Les Voix Étouffées : le débat se fait par écrit dans le chat de la page normale,
   // que l'écran de débat recouvrirait. On le laisse donc fermé ce jour-là (les boutons
   // « Voter » n'apparaissent de toute façon qu'une fois le vote lancé).
-  const show = (phase === "day" || crepuscule)
+  const show = (phase === "day" || crepuscule || election)
     && !iAmDead
     && !gameIsOver
     && !voteRunning
     && evenementDuJour !== "silencedVoices"
     && !isAnyNarrativeCardOpen();
   if (show) {
-    const tx = crepuscule ? DD_TEXTES.crepuscule : (DD_TEXTES[evenementDuJour] || DD_TEXTES.defaut);
+    const tx = crepuscule ? DD_TEXTES.crepuscule : election ? DD_TEXTES.election : (DD_TEXTES[evenementDuJour] || DD_TEXTES.defaut);
     const elSoleil = document.getElementById("ddSun"), elTitre = document.getElementById("ddTitre"), elTexte = document.getElementById("ddTexte");
     if (elSoleil) elSoleil.textContent = tx.soleil;
     if (elTitre)  elTitre.innerHTML    = tx.titre;
@@ -1584,6 +1591,8 @@ socket.on("phase", p=>{
   // Ne pas cacher tiebreakPanel si on entre en mayorTransfer :
   // mayorMustTransfer l'a déjà ouvert (ou va l'ouvrir) pour le maire mourant
   if(p !== "mayorTransfer") document.getElementById("tiebreakPanel").style.display="none";
+  // Le vote du maire s'ouvre à « voteMaireOuvert », jamais à l'entrée de la phase
+  voteMaireOuvert=false;
   if(p!=="mayorVote") { mayorCounts={}; mayorVotedSet.clear(); myMayorVote=null; }
   if(p!=="day") { dayCounts={}; votesDayDetail={}; voteSecret=false; dayVotedSet.clear(); montrerDepouillement(false); }
   // corbeauVotesTarget : ne le remettre à null qu'à la nuit suivante (phase wolves/cupid)
@@ -2810,7 +2819,7 @@ function render(){
     }
     let btn=""; let hasActiveBtn=false;
     if(!iAmDead){
-      if(phase==="mayorVote"&&!isDead&&p.id!==socket.id){
+      if(phase==="mayorVote"&&voteMaireOuvert&&!isDead&&p.id!==socket.id){
         if(myMayorVote===p.id){btn+=`<span class="voted-check">✅</span>`;hasActiveBtn=true;}
         else{btn+=`<button onclick="voteMayor('${p.id}')">🏛️ Voter</button>`;hasActiveBtn=true;}
       }

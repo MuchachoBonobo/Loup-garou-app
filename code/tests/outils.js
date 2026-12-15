@@ -99,6 +99,18 @@ function piloterMJ(mj, { delai = 500, etapes = true, actions = true, nuit = fals
   if (loupsApres) mj.on("phase", p => { if (p === "wolves") setTimeout(() => mj.emit("lockWolfVotes"), loupsApres); });
 }
 
+// Élection du maire : le MJ ouvre le vote (« 🗳️ Lancer le vote »), puis le valide. Il faut une seconde
+// entre les deux (le serveur ignore un double toucher, votes.OUVERTURE_ECART_MS)
+async function ouvrirVoteMaire(mj) {
+  const ouvert = attendre(mj, "voteMaireOuvert", 5000);
+  mj.emit("mjOuvrirVoteMaire");
+  await ouvert;
+}
+async function validerMaire(mj) {
+  await sleep(1100);
+  mj.emit("lockMayorVote");
+}
+
 // Compte des vérifications : chacune s'affiche ; bilan() ajoute « aucune erreur JavaScript du
 // serveur », imprime le total et la liste des échecs, et rend le code de sortie (0 si tout est
 // passé) ; arret(erreur) termine un test qui s'arrête net : bilan partiel, serveurs éteints.
@@ -129,4 +141,4 @@ function compteur() {
   return { check, bilan, arret };
 }
 
-module.exports = { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, arrive, piloterMJ, compteur };
+module.exports = { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, arrive, piloterMJ, ouvrirVoteMaire, validerMaire, compteur };

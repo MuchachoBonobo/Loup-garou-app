@@ -12,7 +12,7 @@
  * Usage : node tests/conseil.js   (~3 min, lumières coupées ; lancé aussi par npm test)
  */
 "use strict";
-const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur } = require("./outils");
+const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur, ouvrirVoteMaire, validerMaire } = require("./outils");
 
 let PORT = 3108;
 const { check, bilan, arret } = compteur();
@@ -34,12 +34,13 @@ async function partie(all, prefixe, autoMode) {
   const maireP = attendrePhase(joueurs[0].s, "mayorVote");
   mj.emit("assignRoles", { loup: 1, autoMode, mjPilotedDay: !autoMode, autoVoteMode: 1 });
   await Promise.all([...rolesP, maireP]);
+  if (!autoMode) await ouvrirVoteMaire(mj);
   joueurs.forEach(j => { if (j !== joueurs[0]) j.s.emit("voteMayor", joueurs[0].s.id); });
   joueurs[0].s.emit("voteMayor", joueurs[1].s.id);
   await sleep(150);
   if (!autoMode) {
     const loupsP = attendrePhase(joueurs[0].s, "wolves");
-    mj.emit("lockMayorVote");
+    validerMaire(mj);
     await attendre(joueurs[0].s, "newMayor", 6000);
     mj.emit("setPhase", "wolves");
     await loupsP;

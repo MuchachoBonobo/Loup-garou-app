@@ -5,7 +5,7 @@
 // Vérifie aussi la pause pendant la Révélation et un téléphone qui se reconnecte pendant ce temps.
 // Lancement : npm run test:rythme (après tests/confort-mj.js) ou node tests/vote-cache.js
 "use strict";
-const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur } = require("./outils");
+const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur, ouvrirVoteMaire, validerMaire } = require("./outils");
 const PORT = 3116;
 const { check, bilan, arret } = compteur();
 
@@ -36,9 +36,9 @@ const { check, bilan, arret } = compteur();
   const autres = noms.filter(n => n !== loup && n !== corbeau);
   const [victime, accuse, second, ...reste] = autres;
   console.log(`  (Loup ${loup}, Corbeau ${corbeau}, victime ${victime}, accusé ${accuse})`);
+  await ouvrirVoteMaire(mj);
   noms.forEach(n => J[n].s.emit("voteMayor", id(corbeau)));
-  await sleep(400);
-  mj.emit("lockMayorVote");
+  await validerMaire(mj);
   await attendrePhase(mj, "wolves", 20000);
   J[loup].s.emit("voteWolf", id(victime));
   await sleep(400);

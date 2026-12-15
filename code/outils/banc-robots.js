@@ -120,7 +120,8 @@ async function partie(num) {
   minuteurs.push(setInterval(() => {
     const depuis = Date.now() - debutPhase;
     if (phaseCourante === "wolves" && depuis > 13000) mj.emit("lockWolfVotes");
-    if (phaseCourante === "mayorVote" && depuis > 13000) mj.emit("lockMayorVote");
+    if (phaseCourante === "mayorVote" && depuis > 3000) mj.emit("mjOuvrirVoteMaire");
+    if (phaseCourante === "mayorVote" && depuis > 16000) mj.emit("lockMayorVote");
     if (phaseCourante === "nightPause" && depuis > 4000) mj.emit("mjEtapeSuivante");
     if (phaseCourante === "crepuscule" && depuis > 5000) mj.emit("mjLancerNuit");
     if ((phaseCourante === "chasseur" || phaseCourante === "mayorTransfer") && depuis > 5000) mj.emit("mjOuvrirAction");

@@ -5,7 +5,7 @@
 // les loups tuent l'Idiot, qui écrit ensuite dans le chat des morts.
 // Lancement : npm test (après tests/conseil.js) ou node tests/idiot.js
 "use strict";
-const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur } = require("./outils");
+const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur, ouvrirVoteMaire, validerMaire } = require("./outils");
 const S = require("../state");
 const PORT = 3115;
 const { check, bilan, arret } = compteur();
@@ -52,9 +52,9 @@ const memesConsonnes = (a, b) => a.replace(/[aeiouàâäéèêëîïôöùûü]/
   await sleep(500);
   const idiot = noms.find(n => J[n].role === "Idiot"), loup = noms.find(n => J[n].role === "Loup");
   console.log(`  (Idiot ${idiot}, Loup ${loup})`);
+  await ouvrirVoteMaire(mj);
   noms.forEach(n => J[n].s.emit("voteMayor", id(loup)));
-  await sleep(400);
-  mj.emit("lockMayorVote");
+  await validerMaire(mj);
   await attendrePhase(mj, "wolves", 20000);
   J[loup].s.emit("voteWolf", id(idiot));
   await attendre(mj, "dawnResult", 20000);

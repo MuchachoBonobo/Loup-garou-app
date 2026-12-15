@@ -55,6 +55,12 @@
 <!-- ④ VOTE MAIRE — visible pendant la phase mayorVote uniquement -->
 <div class="section" id="mjSectionMayor">
   <div class="section-title">Vote du Maire</div>
+  <!-- Le village tiré au sort : le MJ lit la question, tous les candidats y répondent (Alexandre, 2026-12-15) -->
+  <div id="mjVillage" style="display:none;text-align:center;background:rgb(var(--or-fond));border:1px solid rgb(var(--or-sombre));border-radius:12px;padding:18px 16px;margin-bottom:12px;">
+    <div id="mjVillageNom" class="titre" style="font-size:24px;font-weight:bold;color:rgb(var(--or-vif));margin-bottom:10px;"></div>
+    <div id="mjVillagePhrase" style="font-size:20px;line-height:1.5;color:rgb(var(--or-clair));max-width:560px;margin:0 auto;"></div>
+    <button id="mjAutreVillage" class="btn" onclick="socket.emit('mjAutreVillage')" style="padding:10px 14px;font-size:15px;margin-top:16px;">🔄 Autre village</button>
+  </div>
   <div id="mayorVotes" style="margin-bottom:8px;min-height:20px;"><span style="color:rgb(var(--n4));font-size:12px;">—</span></div>
   <!-- Personne ne veut être maire : le hasard désigne un vivant (Alexandre, 2026-12-13) -->
   <button id="mjMaireAuSort" class="btn" onclick="maireAuSort()" style="display:none;padding:10px 14px;font-size:15px;">🎲 Tirer le maire au sort</button>
@@ -1332,6 +1338,7 @@ socket.on("mjReconnected", state=>{
   afficherVictoireAttendue(state.victoireEnAttente);
   musiqueDeLaPhase(currentPhaseForBar);
   _mjActionEnAttente = state.actionMJ || null;
+  afficherElection(state.election);
   afficherAnnonceMatin(state.matin || null);
   { const lnc = document.getElementById("lancerNuitCard"); if (lnc) lnc.style.display = state.nuitEnAttente ? "flex" : "none"; }
   if (state.phase === "nightPause") afficherEtapeSuivante(state.etapeNuit);
@@ -1370,10 +1377,28 @@ socket.on("newMayor", (id, info)=>{
   const ancien = mayorId; mayorId = id; renderRoles(); majActionSuivante();
   // Le maire désigné, avec sa photo, comme sur les téléphones (pas pour un maire qui se reconnecte)
   if (id && id !== ancien && !isGameOver && !(info && info.reconnexion)) {
-    montrerCarteMaire(id, info && info.auSort ? "🎲 Tiré au sort" : currentPhaseForBar === "mayorTransfer" ? "🏛️ Reçoit l'écharpe" : "👑 Nouveau maire");
+    const village = currentPhaseForBar === "mayorVote" && _mjElection && _mjElection.village;
+    montrerCarteMaire(id, info && info.auSort ? "🎲 Tiré au sort" : currentPhaseForBar === "mayorTransfer" ? "🏛️ Reçoit l'écharpe"
+      : village ? `👑 Maire du ${village.nom.replace("Village", "village")}` : "👑 Nouveau maire");
     document.getElementById("chasseurPanel").style.display = "none";   // le successeur est choisi
   }
 });
+// ===== L'ÉLECTION : LE VILLAGE, PUIS LE VOTE =====
+// { village: { nom, phrase } | null, ouvert } pendant l'élection, sinon null
+let _mjElection = null;
+socket.on("electionMaire", e => afficherElection(e));
+function afficherElection(e) {
+  _mjElection = e || null;
+  const village = _mjElection && _mjElection.village, ouvert = !!_mjElection && _mjElection.ouvert;
+  document.getElementById("mjVillage").style.display = village ? "block" : "none";
+  if (village) {
+    document.getElementById("mjVillageNom").textContent = village.nom;
+    document.getElementById("mjVillagePhrase").textContent = `« ${village.phrase} »`;
+  }
+  document.getElementById("mjAutreVillage").style.display = ouvert ? "none" : "";
+  document.getElementById("mayorVotes").style.display = ouvert ? "" : "none";
+  majActionSuivante();
+}
 // ===== LE MAIRE DÉSIGNÉ (Alexandre, 2026-12-13 : « je disais félicitations sans savoir à qui ») =====
 function montrerCarteMaire(id, sousTitre) {
   const p = players.find(x => x.id === id);
@@ -1789,7 +1814,9 @@ function actionSuivanteMJ() {
     ? { libelle: `🔫 Le Chasseur tire — ${_mjActionEnAttente.nom}`, action: mjOuvrirAction }
     : { libelle: `🏛️ Transmettre l'écharpe — ${_mjActionEnAttente.nom}`, action: mjOuvrirAction };
   // Maire déjà élu : l'élection ne se valide pas deux fois (5 s d'annonce avant la nuit)
-  if (p === "mayorVote") return mayorId ? null : { libelle: "✅ Valider le Maire", action: lockMayor };
+  if (p === "mayorVote") return mayorId ? null
+    : _mjElection && _mjElection.ouvert ? { libelle: "✅ Valider le Maire", action: lockMayor }
+    : { libelle: "🗳️ Lancer le vote", action: () => socket.emit("mjOuvrirVoteMaire") };
   if (p === "wolves")    return { libelle: "✅ Valider l'attaque des loups", action: lockWolves };
   if (p !== "day") return null;
   if (_mjMatinEnCours) return _mjEvenementAAnnoncer
