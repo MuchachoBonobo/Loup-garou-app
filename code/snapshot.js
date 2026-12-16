@@ -41,7 +41,7 @@ const CHAMPS = [
   "nightTarget", "witchSaveUsed", "witchKillUsed", "witchSaveActive", "witchKillTarget",
   "cupidDone", "corbeauTarget", "idiotRevealed", "nbVotesJour", "angeVainqueur",
   // Salvateur, Sœurs, rythme du MJ
-  "protectedTarget", "lastProtectedTarget", "sistersTimerEnd", "etapeNuitSuivante",
+  "protectedTarget", "lastProtectedTarget", "protectionQuete", "sistersTimerEnd", "etapeNuitSuivante",
   "nuitEnAttente", "evenementAnnonce", "aliasIds",
   // Conseil des morts, récap, égalité
   "activeCouncilEvent", "pendingCouncilEvent", "silentDayChatHistory", "pendingDayRecap",
@@ -69,6 +69,7 @@ function serializeState(state) {
     gameStats: state.gameStats,
     mjPilotedDay: state.mjPilotedDay,
     conseilActif: state.conseilActif,
+    queteActive: state.queteActive,
   };
 }
 
@@ -83,6 +84,7 @@ function applySnapshot(state, snap) {
   // Absents des anciennes sauvegardes : on garde alors la valeur en place
   if (typeof snap.mjPilotedDay === 'boolean') state.mjPilotedDay = snap.mjPilotedDay;
   if (typeof snap.conseilActif === 'boolean') state.conseilActif = snap.conseilActif;
+  if (typeof snap.queteActive === 'boolean') state.queteActive = snap.queteActive;
 }
 
 function saveSnapshot(state) {

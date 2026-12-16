@@ -12,6 +12,7 @@
 <link rel="stylesheet" href="/css/player.css">
 <link rel="stylesheet" href="/css/depouillement.css">
 <link rel="stylesheet" href="/css/revelation.css">
+<link rel="stylesheet" href="/css/quete.css">
 </head>
 <body>
 
@@ -158,6 +159,8 @@
 
 <!-- LE DÉPOUILLEMENT : les bulletins du vote secret s'ouvrent un par un (js/depouillement.js) -->
 <!-- La Révélation : tous les votes du jour ensemble, regroupés par accusé (2026-12-13) -->
+<!-- La quête du premier jour (js/quete.js) -->
+<div id="quetePanel" class="plein-ecran"></div>
 <div id="revelationPanel" class="rev-ecran"><div id="revelationScene" class="rev-scene"></div></div>
 <div id="depouillementPanel" class="plein-ecran" style="display:none;z-index:9400;justify-content:flex-start;padding:22px 16px 20px;overflow-y:auto;background:radial-gradient(ellipse at 50% 30%,rgb(var(--or-fond)) 0%,rgb(var(--or-nuit)) 75%);"></div>
 
@@ -312,6 +315,7 @@
 <script src="/js/communs.js"></script>
 <script src="/js/depouillement.js"></script>
 <script src="/js/revelation.js"></script>
+<script src="/js/quete.js"></script>
 <script>
 const socket = io();
 
@@ -1264,6 +1268,7 @@ function traduireIdsApresReconnexion(nouveauxJoueurs) {
   dayVotedSet = new Set([...dayVotedSet].map(T));
   petiteFilleSelection = TL(petiteFilleSelection);
   amoureuxSelection = TL(amoureuxSelection);
+  queteSelection = TL(queteSelection);
 }
 // Liste des joueurs changée pendant le tour de la Petite Fille (quelqu'un s'est reconnecté) :
 // ses boutons sont reconstruits avec les identifiants à jour, sa sélection est conservée.
@@ -2091,6 +2096,31 @@ function montrerRevelation(d) {
 socket.on("revelationVotes", d => montrerRevelation(d));
 socket.on("revelationFin", () => montrerRevelation(null));
 socket.on("phase", () => montrerRevelation(null));
+
+// ===== LA QUÊTE DU PREMIER JOUR (js/quete.js) =====
+// Par-dessus l'écran de débat, tant qu'elle dure. `queteSelection` : les joueurs que le maire désigne
+// pour sa récompense ; `queteVue` : il a lu sa réponse et l'a refermée.
+let queteEtape = null, queteSelection = [], queteVue = false;
+function montrerQuete(v) {
+  const panneau = document.getElementById("quetePanel"), etape = v && v.etape;
+  if (etape !== queteEtape) {
+    queteSelection = []; queteVue = false;
+    if (etape === "mime" || etape === "choix" || (v && v.recompense)) vibrateIfDay([100, 50, 100]);
+  }
+  queteEtape = etape;
+  panneau.style.display = v ? "flex" : "none";
+  if (!v) { queteArret(panneau); return; }
+  queteTelephone(panneau, v, {
+    photoDe: nom => (players.find(p => p.name === nom) || {}).photo,
+    repondre: mot => socket.emit("queteReponse", mot),
+    listerRecompense: (zone, idBouton, r) => choisirDesJoueurs(zone, players.filter(p => !deadPlayers.includes(p.id) && (r.luiCompris || p.id !== socket.id)),
+      "rgb(var(--or-vif))", idBouton, () => queteSelection, r.nombre),
+    valider: () => socket.emit("queteRecompense", queteSelection),
+    dejaVu: queteVue, vu: () => { queteVue = true; montrerQuete(v); },
+  });
+}
+socket.on("quete", montrerQuete);
+socket.on("phase", p => { if (p !== "day") montrerQuete(null); });
 
 socket.on("hasVotedConfirm", data=>{
   // Phrase en double retirée (Alexandre, 2026-11-19) : « ✅ Vote enregistré — X » — le ✅ est déjà sur la ligne

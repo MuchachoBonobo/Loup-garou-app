@@ -11,12 +11,15 @@
  *   Sorcière, Chasseur (+ 1 loup, 1 villageois maire). Cupidon unit le villageois et la Voyante ; le
  *   loup tue le Chasseur, qui l'emporte à l'aube.
  *
- * Usage : npm run test:navigateur   (Chrome installé, puppeteer-core ; ~4 min, ports 3107 et 3112)
+ * Partie 3 — la quête du premier jour : 1 loup, 3 villageois, personne ne meurt la première nuit.
+ *   Deux groupes de deux, les deux mots devinés, le maire voit le rôle de l'un de deux joueurs, la nuit.
+ *
+ * Usage : npm run test:navigateur   (Chrome installé, puppeteer-core ; ~5 min, ports 3107, 3112 et 3120)
  */
 "use strict";
 // Les fonctions passées à page.evaluate / waitForFunction (dont les conditions en MAJUSCULES : AFFICHE,
 // CARTE…) s'exécutent dans la page : elles ne voient pas les outils de ce fichier
-/* global document, getComputedStyle, players, role, socket, window, ecrireIdentite, sessionStorage, join, setTimeout */
+/* global document, getComputedStyle, players, role, socket, window, ecrireIdentite, sessionStorage, join, setTimeout, closeRoleReveal */
 const puppeteer = require("puppeteer-core");
 const { sleep, demarrerServeur, arreterServeur, compteur } = require("./outils");
 
@@ -58,7 +61,7 @@ const boutonJoueur = (action, id) => `#players button[onclick="${action}('${id}'
 // Serveur, navigateurs (un par téléphone), salon, lancement par le MJ et pilote du MJ
 async function preparer(navigateur, port, noms, composition) {
   // La Révélation des votes dure 4 s : assez pour que chaque écran la montre, sans allonger le test
-  const serveur = await demarrerServeur(port, { env: { REVELATION_MS: "4000" } });
+  const serveur = await demarrerServeur(port, { env: { REVELATION_MS: "4000", QUETE_MIME_MS: "5000", QUETE_CHOIX_MS: "20000", QUETE_RECOMPENSES: "regard" } });
   const ouvrir = async (nom, chemin) => {
     const ctx = await navigateur.createBrowserContext();   // stockage séparé : un téléphone chacun
     const page = await ctx.newPage();
@@ -81,8 +84,8 @@ async function preparer(navigateur, port, noms, composition) {
   check(`chaque téléphone voit les ${noms.length} joueurs`, await tous(pages, p => attendre(p, n => document.querySelectorAll("#players .player-row").length === n, noms.length)));
   await mj.evaluate(c => {
     document.querySelectorAll("#mjSectionStart input[type=number]").forEach(i => { i.value = 0; });
-    for (const [id, n] of Object.entries(c)) document.getElementById(id).value = n;
     for (const id of ["conseil", "autoMode"]) { const x = document.getElementById(id); if (x) x.checked = false; }
+    for (const [id, n] of Object.entries(c)) { const x = document.getElementById(id); if (x.type === "checkbox") x.checked = n; else x.value = n; }
     document.getElementById("mjPilotedDay").checked = true;
   }, composition);
   await clic(mj, 'button[onclick="startGame()"]');
@@ -378,6 +381,57 @@ async function partieRoles(P) {
   await photoApresCoupure(P, vill, temoinPhoto(P, vill));
 }
 
+// ═══════════════════════════════════════════════════════════════════════════════════════
+async function partieQuete(P) {
+  const { mj, tel, pages, noms, roleDe, choisir, etapeMJ } = P;
+  const loup = noms.find(n => roleDe[n] === "Loup"), [maire, autre] = noms.filter(n => n !== loup);
+  for (const p of pages) await p.evaluate(() => closeRoleReveal());
+  await election(P, maire, autre);
+  await etapeMJ("MJ « Valider l'attaque des loups », sans victime", "Valider l'attaque", 40000);
+
+  console.log("\n▶ La quête du premier jour");
+  check("MJ : la carte de l'aube mène à la quête", await attendre(mj, () => [...document.querySelectorAll("#dayRecapActions button")].some(b => b.textContent.includes("La quête du jour")), null, 30000));
+  await mj.evaluate(() => [...document.querySelectorAll("#dayRecapActions button")].find(b => b.textContent.includes("La quête du jour")).click());
+  check("MJ : la quête prend la place du débat et du vote", await affiche(mj, "#mjSectionQuete") && !(await mj.evaluate(AFFICHE, "#mjSectionDay")));
+  await etapeMJ("MJ « Lancer la quête »", "Lancer la quête");
+  check("chaque téléphone montre son partenaire", await tous(pages, p => attendre(p, () => document.getElementById("quetePanel").style.display === "flex" && document.getElementById("quetePanel").innerText.includes("Ton partenaire"))));
+  const ecran = n => texte(tel[n], "quetePanel"), moitie = [];
+  for (const [i, bouton] of ["Premier mot", "Second mot"].entries()) {
+    await etapeMJ(`MJ « ${bouton} »`, bouton);
+    await tous(pages, p => attendre(p, () => /Mime ce mot|Regarde/.test(document.getElementById("quetePanel").innerText)));
+    const mots = {};
+    for (const n of noms) mots[n] = await tel[n].evaluate(() => (document.querySelector("#quetePanel .quete-mot") || {}).innerText || null);
+    const mimes = noms.filter(n => mots[n]), observateurs = noms.filter(n => !mots[n]);
+    moitie.push(mimes.join());
+    check(`mot ${i + 1} : deux joueurs miment, chacun le sien`, mimes.length === 2 && mots[mimes[0]] !== mots[mimes[1]], mots);
+    // Les deux d'abord : ils ne regardent que le temps du mime
+    const mimeDe = {};
+    for (const n of observateurs) {
+      const vu = await ecran(n), mime = mimeDe[n] = mimes.find(m => vu.includes(m));
+      check(`mot ${i + 1} : ${n} regarde ${mime}, sans son mot`, !!mime && !(await tel[n].evaluate(m => document.documentElement.innerHTML.includes(">" + m + "<"), mots[mime])), vu);
+    }
+    for (const n of observateurs) {
+      const mime = mimeDe[n];
+      check(`mot ${i + 1} : ${n} a six mots au choix`, await attendre(tel[n], () => document.querySelectorAll("#quetePanel .quete-mots button").length === 6));
+      await clic(tel[n], "#quetePanel .quete-mots button", mots[mime]);
+    }
+  }
+  check("les rôles ont changé au second mot", moitie[0] !== moitie[1], moitie);
+  check("tous voient « Réussi »", await tous(pages, p => attendre(p, () => document.getElementById("quetePanel").innerText.includes("Réussi"))));
+  await etapeMJ("MJ « Donner la récompense » au maire", "Donner la récompense à " + maire);
+  check("le maire choisit parmi les 3 autres, avec photos", await attendre(tel[maire], LISTE, ["#queteListe", 3]));
+  await choisir(tel[maire], "#queteListe", loup);
+  check("à 1 joueur, « Valider » reste grisé", await tel[maire].evaluate(() => document.getElementById("queteValider").disabled));
+  await choisir(tel[maire], "#queteListe", autre);
+  await clic(tel[maire], "#queteValider");
+  check("le maire apprend le rôle de l'un des deux", await attendre(tel[maire], ([l, a]) => { const t = document.getElementById("quetePanel").innerText; return (t.includes(l) && t.includes("Loup-Garou")) || (t.includes(a) && t.includes("Villageois")); }, [loup, autre]));
+  check("les autres n'en voient rien", await tous(noms.filter(n => n !== maire).map(n => tel[n]), p => p.evaluate(() => !/Loup-Garou|Villageois|Désigne/.test(document.getElementById("quetePanel").innerText))));
+  await clic(tel[maire], "#queteVu");
+  check("« OK, j'ai vu » referme la réponse", await attendre(tel[maire], () => !/Loup-Garou|Villageois/.test(document.getElementById("quetePanel").innerText)));
+  await etapeMJ("MJ « Lancer la nuit »", "Lancer la nuit");
+  check("la nuit tombe sur tous les téléphones", await tous(pages, p => attendre(p, () => document.getElementById("quetePanel").style.display === "none" && getComputedStyle(document.getElementById("nightCoverScreen")).display !== "none")));
+}
+
 async function main() {
   console.log("═".repeat(62) + "\n🐺 LOUP-GAROU — Parties dans de vrais navigateurs\n" + "═".repeat(62));
   const navigateur = await puppeteer.launch({
@@ -387,6 +441,7 @@ async function main() {
   await partie(navigateur, "PARTIE 1 — 2 loups, 4 villageois dont 2 Sœurs", 3107, ["Ana", "Bob", "Cyd", "Dan", "Eve", "Fox"], { loup: 2, sisters: 2 }, partieVillage);
   await partie(navigateur, "PARTIE 2 — les rôles qui choisissent", 3112, ["Gil", "Hal", "Ivy", "Jon", "Kim", "Lou", "Max", "Ned", "Oz"],
     { loup: 1, voyante: 1, salvateur: 1, corbeau: 1, sorciere: 1, chasseur: 1, petiteFille: 1, cupidon: 1 }, partieRoles);
+  await partie(navigateur, "PARTIE 3 — la quête du premier jour", 3120, ["Pam", "Quentin", "Rose", "Sam"], { loup: 1, quete: true }, partieQuete);
   check("aucune erreur JavaScript dans les pages", erreursJS.length === 0, erreursJS.slice(0, 5).join(" ‖ "));
   await navigateur.close();
   process.exit(bilan());

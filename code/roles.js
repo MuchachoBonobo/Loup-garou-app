@@ -12,6 +12,7 @@ const {
 
 const lights = require('./lights');
 const phases = require('./phases');
+const quete  = require('./quete');
 const log    = require('./logger');
 const { buildDeathNarrative } = require('./death-narratives');
 
@@ -94,7 +95,7 @@ function quiSeReveille(etape) {
 // La carte « ▶ » du MJ : l'étape qui attend son clic, et qui se réveillera
 function etapeEnAttentePourMJ() {
   const etape = state.etapeNuitSuivante;
-  return { etape, libelle: LIBELLES_ETAPES_NUIT[etape], joueurs: quiSeReveille(etape) };
+  return { etape, libelle: LIBELLES_ETAPES_NUIT[etape], joueurs: quiSeReveille(etape), corbeauDort: quete.corbeauDort() };
 }
 
 function allerEtapeNuit(etape, options) {
@@ -168,7 +169,7 @@ const ETAPES_NUIT = [
   ["wolves",      () => true],
   ["seer",        () => vivantsAvecRole("Voyante").length > 0],
   ["petiteFille", () => petiteFillePeutJouer()],
-  ["corbeau",     () => vivantsAvecRole("Corbeau").length > 0],
+  ["corbeau",     () => vivantsAvecRole("Corbeau").length > 0 && !quete.corbeauDort()],
   // La Sorcière ne se réveille que vivante et avec au moins une potion
   ["witch",       () => vivantsAvecRole("Sorcière").length > 0 && !(state.witchSaveUsed && state.witchKillUsed)],
 ];
@@ -200,13 +201,14 @@ function resoudreNuit() {
   state.gameStats.nightCount++;
   const protectedBySalvateur = !!(state.nightTarget && state.protectedTarget && state.nightTarget === state.protectedTarget);
   const protectedByWitch     = !!(state.nightTarget && state.witchSaveActive);
-  const savedThisNight       = !!(state.nightTarget && (protectedBySalvateur || protectedByWitch));
+  const protectedByQuete     = !!(state.nightTarget && state.nightTarget === state.protectionQuete);   // récompense du maire
+  const savedThisNight       = protectedBySalvateur || protectedByWitch || protectedByQuete;
   const witchKillThisNight   = !!state.witchKillTarget;
   if (witchKillThisNight) state.gameStats.witchKilled = true;
   if (protectedByWitch)   state.gameStats.witchSaved  = true;
 
   const deaths = [];
-  if (state.nightTarget && !protectedByWitch && !protectedBySalvateur) {
+  if (state.nightTarget && !savedThisNight) {
     deaths.push(buildDeath(state.nightTarget, "loups"));
   }
   if (state.witchKillTarget) {
@@ -216,6 +218,7 @@ function resoudreNuit() {
   // Cycle Salvateur : la protection courante devient "celle de la nuit précédente"
   state.lastProtectedTarget = state.protectedTarget;
   state.protectedTarget     = null;
+  state.protectionQuete     = null;   // une seule nuit
 
   const deadBeforeNight = new Set(state.deadPlayers);
 
@@ -301,7 +304,8 @@ function resoudreNuit() {
     nightDeaths: deaths.map(d => ({ name: d.name, role: d.role, cause: d.cause })),
     saved: savedThisNight,
     savedByWitch:     protectedByWitch,
-    savedBySalvateur: protectedBySalvateur
+    savedBySalvateur: protectedBySalvateur,
+    savedByQuete:     protectedByQuete
   };
   // Fin de la résolution avant tout changement de phase, pour ne pas retarder les transitions
   state.inNightResolution = false;
@@ -550,6 +554,8 @@ function assignAndStart(config, playerList) {
   }
   // Conseil des Morts : activé sauf si le MJ a décoché la case (anciens clients : activé)
   state.conseilActif = config.conseil !== false;
+  // Quête du premier jour : seulement si le MJ l'a cochée
+  state.queteActive = config.quete === true;
 
   // Les joueurs mélangés reçoivent les rôles de la composition dans l'ordre, les autres sont Villageois
   const shuffled = fisherYates(playerList);

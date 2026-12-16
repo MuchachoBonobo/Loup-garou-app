@@ -38,6 +38,7 @@ const council   = require("./council");
 const roles     = require("./roles");
 const phases    = require("./phases");
 const votes     = require("./votes");
+const quete     = require("./quete");
 const log       = require("./logger");
 const snapshot  = require("./snapshot");
 const lights    = require("./lights");
@@ -206,6 +207,7 @@ io.on("connection", socket => {
       idiotRevealed: !!state.idiotRevealed,   // il ne vote plus : la tablette ne l'attend pas
       depouillement: votes.etatDepouillement(),   // bulletins déjà ouverts, s'il est en cours
       revelation: votes.etatRevelation(),         // votes affichés après un vote caché, s'ils le sont encore
+      quete: quete.vueMJ(),
     });
     if (state.tiebreakPending) socket.emit("tiebreakMJ", votes.egaliteEnCours());
     // Vote secret en cours : qui a déjà voté
@@ -425,7 +427,7 @@ io.on("connection", socket => {
   socket.on("mjLancerVictoire",  ()  => { if (isMJ(socket.id)) phases.lancerVictoire(); });
   socket.on("mjAnnoncerEvenement", () => { if (isMJ(socket.id)) council.annoncerEvenement(); });
   socket.on("mjFinAnnonceMatin", ()  => {
-    if (!isMJ(socket.id) || state.phase !== "day") return;
+    if (!isMJ(socket.id) || state.phase !== "day" || state.quete) return;
     // Évènement pas encore annoncé : il l'est maintenant et reste à lire ; sinon sa carte se ferme avec celle des morts
     const vientDEtreAnnonce = council.annoncerEvenement();
     council.finAnnonceMatin(!vientDEtreAnnonce);
@@ -461,6 +463,11 @@ io.on("connection", socket => {
   // Les Voix Étouffées — chat écrit du jour
   socket.on("silentDayChat",        payload => council.handleSilentDayChat(socket, payload));
   socket.on("silentDayChatHistory", ()      => council.handleSilentDayChatHistory(socket));
+
+  // ===== QUÊTE DU PREMIER JOUR =====
+  socket.on("mjQueteSuite",    etape => quete.handleSuite(socket, etape));
+  socket.on("queteReponse",    mot   => quete.handleReponse(socket, mot));
+  socket.on("queteRecompense", ids   => quete.handleRecompense(socket, actuel(ids)));
 
   // ===== CHAT DES MORTS =====
   // Les morts et le MJ pendant la partie ; tout le monde au salon, une fois la partie finie
@@ -553,6 +560,7 @@ function resynchroniserApresReconnexion(socket) {
   if (state.phase === "day" && state.voteSecret && state.votesDay[id]) socket.emit("monVoteJour", { cible: state.votesDay[id] });
   if (state.depouillement) socket.emit("depouillementEtat", votes.etatDepouillement());
   if (state.revelation) socket.emit("revelationVotes", votes.etatRevelation());
+  if (state.quete) quete.envoyerA(id);
   // Égalité en attente d'arbitrage : panneaux du maire et du MJ reconstruits
   if (state.tiebreakPending && state.mayor && state.tiebreakCandidates.length) {
     const egalite = votes.egaliteEnCours();

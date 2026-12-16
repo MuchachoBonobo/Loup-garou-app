@@ -12,6 +12,7 @@ const log     = require('./logger');
 const lights  = require('./lights');
 const { buildDeathNarrative } = require('./death-narratives');
 const council = require('./council');
+const quete   = require('./quete');
 const { tirerVillage } = require('./villages');
 
 // Garde-fou : si le Maire ne tranche jamais une égalité (mort, déconnecté,
@@ -515,7 +516,7 @@ function handleBulletinSuivant(socket) {
 }
 
 function startDayVote(mode) {
-  if (state.phase !== "day" || state.resolutionJourEnCours) return;
+  if (state.phase !== "day" || state.resolutionJourEnCours || state.quete) return;   // la quête remplace le vote
   // Vote lancé avant la fin de l'annonce du matin : l'évènement est annoncé d'abord, la carte
   // des morts se ferme sur les téléphones ; l'évènement tout juste annoncé reste à lire
   const vientDEtreAnnonce = council.annoncerEvenement();
@@ -712,7 +713,7 @@ function handleVoteDay(socket, id) {
 const DERNIERES_SECONDES_MS = parseInt(process.env.DERNIERES_SECONDES_MS) || 5000;
 let voteRaccourci = false;
 function handleLockDayVotes(socket) {
-  if (!isMJ(socket.id) || state.phase !== "day") return;
+  if (!isMJ(socket.id) || state.phase !== "day" || state.quete) return;
   if (state.resolutionJourEnCours) { voteDejaClos(); return; }
   if (state.dayResolutionPending) return;
   if (voteRaccourci) { versMJ("autoResolve", "⏳ Le vote se ferme dans quelques secondes."); return; }
@@ -735,6 +736,7 @@ function handleLockDayVotes(socket) {
 
 function handleSkipDayVote(socket) {
   if (!isMJ(socket.id) || state.phase !== "day") return;
+  if (state.quete) { quete.terminer(); return; }   // « ⏭️ Passer la quête »
   if (state.resolutionJourEnCours || state.dayResolutionPending) { voteDejaClos(); return; }
   clearVoteTimer();
   state.lockedVoters.clear();
@@ -781,7 +783,7 @@ function arreterDebat() {
   if (debat) { debat = null; publierDebat(); }
 }
 // Le débat est encore ouvert : jour, pas de vote lancé ni de verdict
-function debatOuvert() { return state.phase === "day" && !state.resolutionJourEnCours && !state.voteTimer && !state.dayResolutionPending; }
+function debatOuvert() { return state.phase === "day" && !state.quete && !state.resolutionJourEnCours && !state.voteTimer && !state.dayResolutionPending; }
 
 function finDuDebat() {
   minuterieDebat = null; debat = null; publierDebat();

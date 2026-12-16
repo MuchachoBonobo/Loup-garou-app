@@ -16,6 +16,7 @@ const lights    = require('./lights');
 const council   = require('./council');
 const roles     = require('./roles');
 const votes     = require('./votes');
+const quete     = require('./quete');
 const log       = require('./logger');
 const badges    = require('./badges');
 const soiree    = require('./soiree');
@@ -82,6 +83,7 @@ function setPhase(p) {
     // Annonce du matin menée par le MJ : il voit l'évènement à lire et les boutons pour enchaîner
     state.annonceMatinEnCours = council.annonceMatinParMJ();
     if (state.annonceMatinEnCours) versMJ("matinEnAttente", { evenement: council.evenementPublic(state.activeCouncilEvent) });
+    quete.preparer();   // premier jour, si le MJ l'a cochée : elle remplace le débat et le vote
     // Conseil des morts : se déclenche chaque début de journée dès qu'il y a au moins
     // COUNCIL_TRIGGER_THRESHOLD mort(s) (1 aujourd'hui). Un nouveau vote est proposé à chaque
     // jour suivant. Les événements déjà proposés (choisis ou non) ne réapparaissent pas.
@@ -92,6 +94,7 @@ function setPhase(p) {
   // Quand on QUITTE le jour : on résout le conseil en cours
   if (previousPhase === "day" && p !== "day") {
     state.annonceMatinEnCours = false;
+    state.quete = null;
     votes.arreterDebat();
     if (state.councilOptions) council.resolveCouncil();
     state.activeCouncilEvent = null;
@@ -314,7 +317,7 @@ function installPhaseTimeouts(p) {
 // Minuteries des phases, et filets du mode autonome
 const MINUTERIES_DE_PHASE = ["seerTimeout", "petiteFilleTimeout", "nightPauseTimeout", "witchTimeout", "cupidTimeout",
   "salvateurTimeout", "sistersTimeout", "amoureuxTimeout", "corbeauTimeout", "chasseurTimeout", "mayorTransferTimeout", "annonceMaireTimeout", "victoireTimeout",
-  "depouillementTimeout", "revelationTimeout"];
+  "depouillementTimeout", "revelationTimeout", "queteTimeout"];
 const FILETS_AUTONOMES = ["mayorAutoLockTimer", "wolfConsensusTimer", "wolvesAutoLockTimer", "dayAutoStartTimer"];
 function arreterMinuteries(noms) { noms.forEach(k => { clearTimeout(state[k]); state[k] = null; }); }
 function arreterFiletsAutonomes() { arreterMinuteries(FILETS_AUTONOMES); state.mayorAllVotedNotified = false; }
@@ -577,6 +580,7 @@ function pauseGame() {
   state.gamePaused = true;
 
   votes.suspendreDebat();   // Sablier, tour de parole : le temps restant est gelé
+  quete.suspendre();
   votes.suspendreRevelation();   // les votes affichés restent, leurs 10 s attendent la reprise
   // Sauvegarde le temps restant du vote du jour, puis l'arrête
   if (state.voteTimer && state.voteTimerEnd) {
@@ -617,6 +621,7 @@ function resumeGame() {
   // Dépouillement en cours : la pause avait arrêté son minuteur (bulletin suivant sans MJ, ou filet)
   if (state.depouillement) votes.programmerDepouillement();
   votes.reprendreRevelation();
+  quete.reprendre();
 
   // Réponse de nuit en attente de « OK » : renvoyée au joueur (un « OK » tapé pendant la
   // pause a été ignoré, sa carte s'était fermée)

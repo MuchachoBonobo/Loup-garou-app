@@ -54,7 +54,9 @@ async function partie(num) {
   cfg.autoMode = !modeMJ;
   cfg.autoVoteMode = [1, 2, 4, 5][entre(0, 3)];
   cfg.mjPilotedDay = modeMJ ? alea() < 0.6 : false;
-  const desc = `N=${N} ${modeMJ ? "MJ" : "auto"}${cfg.mjPilotedDay ? "+jourPiloté" : ""}${cfg.conseil ? "" : "+sansConseil"} rôles=` +
+  cfg.quete = cfg.mjPilotedDay && alea() < 0.5;       // la quête du premier jour
+  if (FIXE && "quete" in FIXE.cfg) cfg.quete = cfg.mjPilotedDay = FIXE.cfg.quete;   // pas de quête sans jour piloté
+  const desc = `N=${N} ${modeMJ ? "MJ" : "auto"}${cfg.mjPilotedDay ? "+jourPiloté" : ""}${cfg.quete ? "+quête" : ""}${cfg.conseil ? "" : "+sansConseil"} rôles=` +
     Object.entries(cfg).filter(([k, v]) => typeof v === "number" && v > 0 && k !== "autoVoteMode").map(([k, v]) => k + (v > 1 ? v : "")).join(",");
 
   // --- Suivi ---
@@ -115,10 +117,23 @@ async function partie(num) {
     if (alea() < 0.6) plus_tard(2500, () => mj.emit("mjFinAnnonceMatin"));
   });
   let phaseCourante = null, debutPhase = Date.now(), debutVote = null;
-  mj.on("voteStartedMJ", () => { debutVote = Date.now(); });
+  mj.on("voteStartedMJ", () => { debutVote = Date.now(); if (quete) anomalie("vote ouvert pendant la quête du premier jour"); });
+  // La quête du premier jour : le MJ passe ses étapes ; elle tient lieu de fin de journée
+  let quete = null;
+  mj.on("queteMJ", v => {
+    if (v && (!quete || quete.etape !== v.etape)) {
+      noter("quête " + v.etape + (v.etape === "resultat" ? (v.gagnee ? " gagnée" : " perdue") : ""));
+      if (!cfg.quete) anomalie("quête du premier jour alors que l'option est décochée");
+      if (phases.filter(p => p === "day").length > 1) anomalie("quête un autre jour que le premier");
+      if (v.etape === "resultat") apresFinDeJour = true;
+      plus_tard(entre(300, 3000), () => mj.emit("mjQueteSuite", v.etape));
+    }
+    quete = v;
+  });
   // Un vrai MJ reclique si rien ne bouge (un clic tombé pendant une pause est ignoré)
   minuteurs.push(setInterval(() => {
     const depuis = Date.now() - debutPhase;
+    if (quete && phaseCourante === "day") mj.emit("mjQueteSuite", quete.etape);
     if (phaseCourante === "wolves" && depuis > 13000) mj.emit("lockWolfVotes");
     if (phaseCourante === "mayorVote" && depuis > 3000) mj.emit("mjOuvrirVoteMaire");
     if (phaseCourante === "mayorVote" && depuis > 16000) mj.emit("lockMayorVote");
@@ -131,6 +146,7 @@ async function partie(num) {
   mj.on("phase", p => {
     phases.push(p); noter("phase " + p);
     phaseCourante = p; debutPhase = Date.now(); debutVote = null;
+    if (p !== "day") quete = null;   // comme la tablette : la quête finit avec le jour
     // Contrôles de cohérence de la nuit
     if (ORDRE_NUIT.includes(p)) {
       if (apresAube) anomalie(`nuit qui reprend juste après l'aube (« ${p} » avant le jour)`);
@@ -141,6 +157,7 @@ async function partie(num) {
         const pf = vivants().find(id => roles[id] === "PetiteFille");
         if (pf && vivants().filter(id => id !== pf).length < 3) anomalie("Petite Fille réveillée avec moins de 3 autres vivants");
       }
+      if (p === "corbeau" && cfg.quete && !phases.includes("day")) anomalie("Corbeau réveillé la première nuit, avant la quête");
       if (p === "cupid" && premiereNuitFaite) anomalie("Cupidon réveillé après la 1re nuit");
       if (p === "amoureux" && !nuitEnCours.includes("cupid")) anomalie("amoureux réveillés sans Cupidon cette nuit");
       const dernier = nuitEnCours[nuitEnCours.length - 1];

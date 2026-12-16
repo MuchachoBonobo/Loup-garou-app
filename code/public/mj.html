@@ -8,6 +8,7 @@
 <link rel="stylesheet" href="/css/mj.css">
 <link rel="stylesheet" href="/css/depouillement.css">
 <link rel="stylesheet" href="/css/revelation.css">
+<link rel="stylesheet" href="/css/quete.css">
 </head>
 <body>
 
@@ -67,6 +68,9 @@
   <!-- Personne ne veut être maire : le hasard désigne un vivant (Alexandre, 2026-12-13) -->
   <button id="mjMaireAuSort" class="btn" onclick="maireAuSort()" style="display:none;padding:10px 14px;font-size:15px;">🎲 Tirer le maire au sort</button>
 </div>
+
+<!-- LA QUÊTE DU PREMIER JOUR — à la place du jour, tant qu'elle dure (js/quete.js) -->
+<div class="section" id="mjSectionQuete" style="display:none;"></div>
 
 <!-- ⑤ LE JOUR — visible pendant la phase day uniquement -->
 <div class="section" id="mjSectionDay">
@@ -246,6 +250,7 @@
     <div class="config-item">🛡️<input id="salvateur"  type="number" value="0" min="0"></div>
     <div class="config-item">👯‍♀️<input id="sisters" type="number" value="0" min="0" max="2" step="2" title="0 ou 2 sœurs jumelles"></div>
     <div class="config-item">🪦<input id="conseil" type="checkbox" checked title="Conseil des Morts : chaque jour, les morts votent un évènement pour le lendemain"> Conseil</div>
+    <div class="config-item">📜<input id="quete" type="checkbox" title="Quête du premier jour : elle remplace le premier débat et le premier vote"> <span>Quête du 1<sup>er</sup> jour</span></div>
   </div>
 
   <!-- Classement de la soirée : cumulé sur les parties ; remis à zéro au début d'une prestation -->
@@ -385,6 +390,7 @@
 <script src="/js/communs.js"></script>
 <script src="/js/depouillement.js"></script>
 <script src="/js/revelation.js"></script>
+<script src="/js/quete.js"></script>
 <script>
 const socket = io();
 // Un seul MJ pour le jeu : l'onglet qu'on regarde (2026-11-13). « Lancer le jeu » ouvre un onglet de
@@ -653,6 +659,8 @@ socket.on("mjDayRecap", data => {
     ? "🛡️ Le Salvateur a protégé la victime des Loups"
     : data.savedByWitch
       ? "🧪 La Sorcière a sauvé une vie"
+      : data.savedByQuete
+        ? "📜 La récompense du maire a protégé la victime des Loups"
       : data.saved
         ? "💚 Une vie a été sauvée"
         : "";
@@ -1168,6 +1176,7 @@ socket.on("sistersInfoMJ", data => {
 const MJ_PHASES_NUIT = ['cupid','amoureux','sisters','salvateur','wolves','seer','petiteFille','corbeau','witch','nightPause'];
 
 // ===== INDICATEUR PHASE NUIT =====
+let _mjCorbeauDort = false;   // première nuit avant la quête : le Corbeau ne se réveille pas
 function updateNightBar(currentPhase) {
   const nightPhases = MJ_PHASES_NUIT;
   const bar = document.getElementById("nightPhaseBar");
@@ -1184,7 +1193,7 @@ function updateNightBar(currentPhase) {
     { key:'wolves',    label:'🐺 Loups',      needed: true },
     { key:'seer',      label:'🔮 Voyante',    needed: Object.values(roles).some(r=>r==='Voyante') },
     { key:'petiteFille', label:'👧 Petite Fille', needed: Object.values(roles).some(r=>r==='PetiteFille') },
-    { key:'corbeau',   label:'🪶 Corbeau',    needed: Object.values(roles).some(r=>r==='Corbeau') },
+    { key:'corbeau',   label:'🪶 Corbeau',    needed: Object.values(roles).some(r=>r==='Corbeau') && !_mjCorbeauDort },
     { key:'witch',     label:'🧪 Sorcière',   needed: Object.values(roles).some(r=>r==='Sorcière') },
   ].filter(s=>s.needed);
   const order = steps.map(s=>s.key);
@@ -1200,6 +1209,9 @@ function updateNightBar(currentPhase) {
 
 // ===== PHASES =====
 let currentPhaseForBar = "lobby"; // stocke la phase réelle pour updateNightBar
+
+// La quête du premier jour : ce que le serveur en dit (quete.js, vueMJ), ou null
+let _mjQuete = null;
 
 // Cockpit selon la phase : seulement ce qui sert maintenant, sans faire défiler.
 // Toujours visibles : ③ Personnages (rôle + état), Sons, Info live.
@@ -1221,13 +1233,15 @@ function updateMJLayout(phase) {
   set("mjSectionRoles",    inGame);
   // Strictement contextuel à la phase en cours
   set("mjSectionMayor",  phase === "mayorVote");
-  set("mjSectionDay",    phase === "day");
+  set("mjSectionDay",    phase === "day" && !_mjQuete);
+  set("mjSectionQuete",  phase === "day" && !!_mjQuete);
 }
 updateMJLayout("lobby"); // état initial au chargement de la page
 
 socket.on("phase", p=>{
   currentPhaseForBar = p;
   if (p !== "day") montrerDepouillementMJ(false);
+  if (p !== "day" && _mjQuete) afficherQueteMJ(null);
   if (p !== "day") { _mjDebat = null; fermerMainLevee(); finAnnonceConseil(false); arreterCoeur(); stopHeartbeat(); }
   document.getElementById("mjPhaseDisplay").innerText = phaseLabel(p);
   updateCheatSheet(p);
@@ -1344,8 +1358,9 @@ socket.on("mjReconnected", state=>{
   _mjActionEnAttente = state.actionMJ || null;
   afficherElection(state.election);
   afficherAnnonceMatin(state.matin || null);
+  afficherQueteMJ(state.quete || null);
   { const lnc = document.getElementById("lancerNuitCard"); if (lnc) lnc.style.display = state.nuitEnAttente ? "flex" : "none"; }
-  if (state.phase === "nightPause") afficherEtapeSuivante(state.etapeNuit);
+  if (state.phase === "nightPause") { _mjCorbeauDort = !!state.etapeNuit?.corbeauDort; afficherEtapeSuivante(state.etapeNuit); }
   document.getElementById("mjPhaseDisplay").innerText=phaseLabel(state.phase||"lobby");
   updateNightBar(state.phase||"lobby");
   updateMJLayout(state.phase||"lobby");
@@ -1729,6 +1744,7 @@ function lireComposition(){
   return {
     ...Object.fromEntries(ROLES_COMPO.map(k => [k, +v(k) || 0])),
     conseil: !!document.getElementById("conseil")?.checked,
+    quete: !!document.getElementById("quete")?.checked,
     // Mode autonome et mode du jour : les mêmes cases pour une partie et la suivante
     autoMode: document.getElementById("autoMode")?.checked||false,
     autoVoteMode: +(document.getElementById("autoVoteMode")?.value||1),
@@ -1789,7 +1805,7 @@ function afficherEtapeSuivante(data) {
   document.getElementById("etapeSuivanteRappel").style.display = d.etape === "amoureux" && joueurs.length ? "block" : "none";
   document.getElementById("etapeSuivanteCard").style.display = "flex";
 }
-socket.on("etapeNuitEnAttente", data => afficherEtapeSuivante(data));
+socket.on("etapeNuitEnAttente", data => { _mjCorbeauDort = data.corbeauDort; updateNightBar(currentPhaseForBar); afficherEtapeSuivante(data); });
 // ===== RYTHME DU MJ : crépuscule et annonce du matin =====
 socket.on("nuitEnAttente", () => { const c = document.getElementById("lancerNuitCard"); if (c) c.style.display = "flex"; });
 function mjLancerNuit() {
@@ -1823,6 +1839,10 @@ function actionSuivanteMJ() {
     : { libelle: "🗳️ Lancer le vote", action: () => socket.emit("mjOuvrirVoteMaire") };
   if (p === "wolves")    return { libelle: "✅ Valider l'attaque des loups", action: lockWolves };
   if (p !== "day") return null;
+  if (_mjQuete) {
+    const libelle = queteAction(_mjQuete), etape = _mjQuete.etape;
+    return libelle && { libelle, action: () => socket.emit("mjQueteSuite", etape) };
+  }
   if (_mjMatinEnCours) return _mjEvenementAAnnoncer
     ? { libelle: `📜 Annoncer l'évènement : ${_mjEvenementAAnnoncer.title}`, action: mjAnnoncerEvenement }
     : boutonFinAnnonce();
@@ -1999,6 +2019,20 @@ function majActionSuivante() {
   btn.onclick = () => a.action();
 }
 socket.on("matinEnAttente", d => afficherAnnonceMatin(d || {}));
+
+// ===== LA QUÊTE DU PREMIER JOUR (js/quete.js) =====
+function afficherQueteMJ(v) {
+  const zone = document.getElementById("mjSectionQuete");
+  // Le même « ding » que le tour de parole : on commence à mimer, on s'arrête
+  if (v && !v.enPause && (v.etape === "mime" || v.etape === "choix") && (!_mjQuete || _mjQuete.etape !== v.etape)) bipDeParole();
+  _mjQuete = v || null;
+  if (v) queteTablette(zone, v, { photoDe: photoDuJoueur, pastille: nom => { const p = players.find(x => x.name === nom); return p && etatsConnexion[p.id] !== "ok" ? pastilleConnexion(p) : ""; } });
+  else queteArret(zone);
+  document.getElementById("mjBtnPasserVote").textContent = v ? "⏭️ Passer la quête" : "⏭️ Passer vote";
+  updateMJLayout(currentPhaseForBar);
+  majActionSuivante();
+}
+socket.on("queteMJ", afficherQueteMJ);
 let _mjAnnonceDemandee = false;
 function mjAnnoncerEvenement() {
   _mjAnnonceDemandee = true;
@@ -2017,6 +2051,8 @@ function annonceDuMatinEnCours() { return _mjMatinEnCours && !_mjEvenementAAnnon
 // (la Panique, le Vote Muet, le Sablier : le minuteur part dès que le MJ ferme la carte ; Alexandre, 2026-11-14)
 const VOTE_SANS_DEBAT = ["panic", "voteMute", "sablier"];
 function boutonFinAnnonce() {
+  // Premier jour avec une quête : elle remplace le débat (sa carte est dessous, à lire)
+  if (_mjQuete) return { libelle: "📜 La quête du jour", action: closeDayRecapCard };
   // L'Abdication : l'écharpe d'abord (le choix part au téléphone du maire), le débat ensuite
   if (_mjAbdication) return _mjAbdication.enCours
     ? { libelle: "👑 Le maire choisit son successeur…", action: null, inactif: true }
@@ -2233,7 +2269,10 @@ function renderResumeConnexions(){
   if (veilles) html += ` <span style="color:rgb(var(--or-vif));">· 🟠 ${veilles} écran${veilles > 1 ? "s" : ""} éteint${veilles > 1 ? "s" : ""}</span>`;
   el.innerHTML = html;
 }
-socket.on("connexionsMJ", etats => { etatsConnexion = etats || {}; renderPlayers(); renderRoles(); });
+socket.on("connexionsMJ", etats => {
+  etatsConnexion = etats || {}; renderPlayers(); renderRoles();
+  if (_mjQuete && _mjQuete.restantMs === null) afficherQueteMJ(_mjQuete);   // ses pastilles, hors décompte
+});
 socket.on("joueurPerdu",  d => showAlert(`📵 ${d.name} a perdu la connexion — qu'il rouvre la page du jeu : il retrouvera sa place avec son prénom.`, "warn"));
 socket.on("joueurRevenu", d => showAlert(`✅ ${d.name} est de retour.`, "success"));
 // Prénom inconnu en pleine partie : son téléphone l'a mis en attente de la partie suivante

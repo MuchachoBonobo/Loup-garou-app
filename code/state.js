@@ -66,6 +66,10 @@ function partieNeuve() {
     verdictEnCours: null, // le verdict du jour en cours d'annonce (votes.executerVerdict) : ses minuteries le vérifient
     angeVainqueur: null, // id de l'Ange désigné au 1er vote, le temps de la révélation
 
+    // Quête du premier jour (quete.js) : son déroulé tant qu'elle dure, et le joueur que la
+    // récompense du maire protège des loups la nuit suivante
+    quete: null, queteTimeout: null, protectionQuete: null,
+
     // Nuit
     nightTarget: null, witchSaveUsed: false, witchKillUsed: false, witchSaveActive: false, witchKillTarget: null,
     cupidDone: false, corbeauTarget: null, idiotRevealed: false, nightMusicPlayed: false,
@@ -141,6 +145,7 @@ const state = {
   // les joueurs voient « le jour se lève » puis l'écran de débat. Case de la préparation du MJ.
   mjPilotedDay: true,
   conseilActif: true,       // Conseil des Morts (case du MJ avant la partie)
+  queteActive: false,       // Quête du premier jour (case du MJ avant la partie)
   botCounter: 0,
   pendingRestore: null,     // sauvegarde trouvée au démarrage, en attente de l'avis du MJ
   // Alerte « partie bloquée »
@@ -278,7 +283,7 @@ function idActuel(id) {
 // Reconnexion : partout où l'ancien identifiant de connexion du joueur le désigne, le nouveau
 // le remplace (rôle, listes, votes, champs, journal des morts, anciens identifiants)
 const CHAMPS_JOUEUR = ["mayor", "currentChasseurShooter", "dyingMayorId", "corbeauTarget", "nightTarget", "witchKillTarget",
-  "protectedTarget", "lastProtectedTarget", "angeVainqueur"];
+  "protectedTarget", "lastProtectedTarget", "protectionQuete", "angeVainqueur"];
 function remplacerIdentifiant(ancien, nouveau, role) {
   if (role) { state.roles[nouveau] = role; delete state.roles[ancien]; }
   [state.lovers, state.deadPlayers, state.tiebreakCandidates].forEach(liste => {

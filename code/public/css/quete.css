@@ -1,0 +1,36 @@
+/* La quête du premier jour (public/js/quete.js), commune aux téléphones et à la tablette.
+   Couleurs : seulement la palette du :root de communs.css. */
+#quetePanel { display: none; z-index: 9200; justify-content: flex-start; overflow-y: auto; padding: 24px 20px; background: radial-gradient(ellipse at 50% 35%, rgb(var(--or-fond)) 0%, rgb(var(--n0)) 80%); }
+.quete-scene { width: 100%; max-width: 420px; margin: auto; display: flex; flex-direction: column; align-items: center; gap: 16px; text-align: center; }
+.quete-petit { font-size: 17px; color: rgb(var(--n7)); }
+.quete-titre { font-size: 28px; line-height: 1.25; color: rgb(var(--or-clair)); }
+.quete-mot { font-size: 50px; line-height: 1.1; color: rgb(var(--or-vif)); overflow-wrap: anywhere; }
+.quete-mot.long { font-size: 36px; }
+.quete-visages { display: flex; justify-content: center; flex-wrap: wrap; gap: 22px; }
+.quete-visages > div { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+.quete-vert { color: rgb(var(--vert-vif)); }
+.quete-sang { color: rgb(var(--sang-vif)); }
+/* Le temps qui reste : une barre et les secondes */
+.quete-temps { width: 100%; max-width: 320px; height: 6px; border-radius: 3px; background: rgb(var(--n3)); overflow: hidden; }
+.quete-temps span { display: block; height: 100%; background: rgb(var(--or-vif)); }
+.quete-sec { font-size: 18px; font-weight: bold; color: rgb(var(--or-vif)); font-variant-numeric: tabular-nums; margin-top: -8px; }
+/* Les six mots */
+.quete-mots { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.quete-mots button { min-height: 72px; padding: 8px; margin: 0; border-radius: 12px; border: 1px solid rgb(var(--or-base)); background: rgba(var(--or-vif), 0.08); color: rgb(var(--n8)); font-size: 18px; font-weight: bold; cursor: pointer; }
+.quete-mots button:disabled { opacity: 0.35; cursor: default; }
+.quete-mots button.pris { opacity: 1; border: 2px solid rgb(var(--or-vif)); background: rgba(var(--or-vif), 0.25); }
+.quete-bouton { width: 100%; max-width: 360px; padding: 15px; border-radius: 12px; border: 2px solid rgb(var(--or-vif)); background: rgba(var(--or-vif), 0.18); color: rgb(var(--blanc)); font-size: 18px; font-weight: bold; cursor: pointer; }
+
+/* La tablette du MJ */
+#mjSectionQuete .quete-scene { max-width: none; padding: 6px 0; }
+.quete-phrase { font-size: 20px; line-height: 1.5; color: rgb(var(--or-clair)); max-width: 540px; text-wrap: balance; }
+.quete-gain { border: 1px solid rgb(var(--or-sombre)); border-radius: 12px; background: rgb(var(--or-fond)); padding: 12px 18px; font-size: 16px; line-height: 1.5; color: rgb(var(--n8)); max-width: 540px; text-wrap: balance; }
+.quete-gain b { display: block; font-size: 20px; color: rgb(var(--or-vif)); margin-bottom: 4px; }
+.quete-groupes { width: 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(250px, 1fr)); gap: 8px; }
+.quete-groupe { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-radius: 10px; border: 1px solid rgb(var(--n3)); background: rgb(var(--n0)); font-size: 16px; font-weight: bold; color: rgb(var(--n8)); text-align: left; }
+.quete-groupe > div { flex: 1; display: flex; flex-wrap: wrap; gap: 8px 14px; }
+.quete-groupe span { display: inline-flex; align-items: center; gap: 7px; }
+.quete-groupe strong { font-size: 22px; }
+.quete-groupe.reussi { border-color: rgb(var(--vert-base)); } .quete-groupe.reussi strong { color: rgb(var(--vert-vif)); }
+.quete-groupe.rate { border-color: rgb(var(--sang-base)); } .quete-groupe.rate strong { color: rgb(var(--sang-vif)); }
+#mjSectionQuete .quete-sec { font-size: 44px; margin: 0; }
