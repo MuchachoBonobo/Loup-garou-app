@@ -35,6 +35,8 @@
     <span id="mjMaireAffiche" title="Maire du village" style="display:none;font-size:12px;color:rgb(var(--or-vif));background:rgb(var(--or-fond));border:1px solid rgb(var(--or-base));border-radius:4px;padding:2px 8px;"></span>
     <button id="salonBtn" onclick="retourAuSalon()" title="Arrêter la partie et revenir au salon" style="display:none;background:rgb(var(--sang-fond));border:1px solid rgb(var(--sang-base));color:rgb(var(--sang-vif));font-size:11px;padding:3px 10px;border-radius:4px;cursor:pointer;font-weight:bold;">🏠 Salon</button>
     <button id="pauseBtn" onclick="togglePause()" title="Mettre en pause" style="background:rgb(var(--or-fond));border:1px solid rgb(var(--or-vif));color:rgb(var(--or-vif));font-size:11px;padding:3px 10px;border-radius:4px;cursor:pointer;font-weight:bold;">⏸️ Pause</button>
+    <!-- En partie : le QR code pour un joueur qui a perdu la page (Alexandre, 2026-12-16) -->
+    <button id="qrBtn" onclick="showQRFullscreen()" title="Montrer le QR code à un joueur" aria-label="Montrer le QR code" style="display:none;background:rgb(var(--n2));border:1px solid rgb(var(--n4));color:rgb(var(--n8));padding:3px 8px;border-radius:4px;cursor:pointer;line-height:0;"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h6v6H1zM2.5 2.5v3h3v-3zM9 1h6v6H9zM10.5 2.5v3h3v-3zM1 9h6v6H1zM2.5 10.5v3h3v-3z"/><path d="M9 9h2v2H9zM13 9h2v2h-2zM11 11h2v2h-2zM9 13h2v2H9zM13 13h2v2h-2z"/></svg></button>
     <button onclick="toggleMJFullscreen()" title="Plein écran (F11)" style="background:rgb(var(--n2));border:1px solid rgb(var(--n4));color:rgb(var(--n6));font-size:11px;padding:3px 8px;border-radius:4px;cursor:pointer;">🖥️</button>
   </div>
 </div>
@@ -372,10 +374,10 @@
 
 <!-- QR code seul, en plein écran, le temps que tout le monde scanne -->
 <div id="qrFullscreen" class="plein-ecran" style="display:none;z-index:10000;background:radial-gradient(ellipse at center,rgb(var(--lune-fond)) 0%,rgb(var(--n0)) 100%);">
-  <div class="titre" style="font-size:26px;font-weight:bold;color:rgb(var(--lune-clair));margin-bottom:24px;">Scannez pour entrer dans le village</div>
+  <div id="qrFullscreenTitre" class="titre" style="font-size:26px;font-weight:bold;color:rgb(var(--lune-clair));margin-bottom:24px;">Scannez pour entrer dans le village</div>
   <div id="qrFullscreenCode" style="background:rgb(var(--blanc));padding:20px;border-radius:16px;box-shadow:0 16px 50px rgba(var(--noir),0.6);"></div>
   <div id="qrFullscreenUrl" style="font-size:14px;color:rgb(var(--lune-base));margin-top:18px;letter-spacing:1px;"></div>
-  <div style="margin-top:30px;font-size:16px;color:rgb(var(--or-vif));display:flex;align-items:center;gap:8px;">🔇 Téléphones en silencieux</div>
+  <div id="qrFullscreenConsigne" style="margin-top:30px;font-size:16px;color:rgb(var(--or-vif));display:flex;align-items:center;gap:8px;">🔇 Téléphones en silencieux</div>
   <button onclick="closeQRFullscreen()" style="margin-top:34px;padding:12px 34px;border-radius:8px;border:1px solid rgba(var(--lune-vif),0.4);background:rgba(var(--lune-vif),0.12);color:rgb(var(--lune-clair));font-size:14px;cursor:pointer;">✕ Fermer</button>
 </div>
 
@@ -1207,12 +1209,14 @@ function updateMJLayout(phase) {
     const el = document.getElementById(id);
     if (el) el.style.display = show ? "" : "none";
   };
-  // Lobby uniquement : configuration de partie (et son bouton « Afficher le QR en grand »)
+  // Lobby uniquement : configuration de partie (et son bouton « Afficher le QR en grand » ;
+  // en partie, c'est le petit symbole QR de l'en-tête, qrBtn)
   set("mjSectionStart", !inGame);
   set("mjSectionConnectes", !inGame);
   // En partie uniquement : contrôles d'urgence, chat des morts, retour au salon
   set("mjSectionUrgency",  inGame);
   set("salonBtn",          inGame);
+  set("qrBtn",             inGame);
   set("mjSectionDeadChat", inGame);
   set("mjSectionRoles",    inGame);
   // Strictement contextuel à la phase en cours
@@ -2299,12 +2303,16 @@ let _gameJoinUrl = "";
   }catch(e){ /* adresse inconnue : le QR en grand le dira */ }
 })();
 
-// QR code seul, en plein écran
+// QR code seul, en plein écran. En partie, il sert à un joueur qui a perdu la page : il retrouve
+// sa place et son rôle s'il retape le même prénom (un autre prénom attend la partie suivante).
 function showQRFullscreen(){
   const overlay = document.getElementById("qrFullscreen");
   const box     = document.getElementById("qrFullscreenCode");
   const urlEl   = document.getElementById("qrFullscreenUrl");
   if (!overlay || !box) return;
+  const enPartie = currentPhaseForBar !== "lobby";
+  document.getElementById("qrFullscreenTitre").innerText = enPartie ? "Scanne pour revenir au village" : "Scannez pour entrer dans le village";
+  document.getElementById("qrFullscreenConsigne").innerText = enPartie ? "✏️ Retape le même prénom" : "🔇 Téléphones en silencieux";
   box.innerHTML = "";
   if (_gameJoinUrl) {
     box.innerHTML = `<img src="/api/qr.svg?t=${Date.now()}" alt="QR code" width="300" height="300" style="display:block;">`;

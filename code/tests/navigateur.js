@@ -162,6 +162,10 @@ async function election({ mj, tel, pages, noms, id, etapeMJ }, maire, sonVote) {
   check("« Autre village » en change", await attendre(mj, v => document.getElementById("mjVillageNom").innerText !== v, village));
   const [choisi] = await lireVillage();
   check("aucun téléphone ne connaît le village", await tous(pages, p => p.evaluate(v => !document.documentElement.innerHTML.includes(v), choisi)));
+  // En partie, le MJ garde le QR code sous la main, pour un joueur qui a perdu la page
+  await clic(mj, "#qrBtn");
+  check("MJ : le symbole QR montre le code et la consigne du prénom", await attendre(mj, () => getComputedStyle(document.getElementById("qrFullscreen")).display !== "none" && document.querySelector("#qrFullscreenCode img")?.naturalWidth > 0 && document.getElementById("qrFullscreenConsigne").innerText.includes("même prénom")));
+  await clic(mj, "#qrFullscreen button");
   await etapeMJ("MJ : « Lancer le vote » en haut", "Lancer le vote");
   check("le vote ouvert, l'écran d'attente s'efface", await tous(pages, p => attendre(p, () => getComputedStyle(document.getElementById("dayDebateScreen")).display === "none")));
   check("plus de « Autre village » pendant le vote", await mj.evaluate(() => getComputedStyle(document.getElementById("mjAutreVillage")).display === "none"));
