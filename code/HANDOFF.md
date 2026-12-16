@@ -214,6 +214,16 @@ Rappel du principe d'Alexandre (voir `CLAUDE.md`) : l'application s'efface derri
 
 Les entrées d'avant octobre 2026 (construction initiale de mai) sont dans `JOURNAL-ARCHIVE.md`.
 
+### 2026-12-16 (suite 2) — Site : demande de soirée, WhatsApp, prix présenté à deux heures
+Un autre Claude, sans rien connaître du projet, a audité le site et la fiche Google ; tri avec Alexandre, plan en cinq étapes (page privée : https://claude.ai/artifact/SPAgcHnbiwSb5wDHCh6RSS). L'étape 2, le site, est **en ligne** (déploiement `6b22a580b005868f3b696aa9`).
+- **Cadre donné par Alexandre** : voir `gestion/prive/notes-communication.md` (à lire avant toute idée sur le site ou la fiche). « Vérifier une date » refusé.
+- **Bouton** « Demander une soirée » à la place de « Me contacter » ; sur téléphone il reste en bas de l'écran (`.barre`, `js/site.js`), sauf quand un autre bouton est visible et à partir du formulaire.
+- **WhatsApp** (`.wa`) dans le bloc contact et dans la barre du bas, message déjà préparé (occasion de la page, date, commune, nombre de joueurs). **Formulaire** : trois cases facultatives (`date`, `commune`, `joueurs`), message facultatif ; « Demander cette soirée » remplit le nombre de joueurs et la durée.
+- **Prix** : même grille, présentée par « 400 € la soirée de 2 heures ». **Si un prix change** : mêmes fichiers qu'avant. Deux questions en plus : déplacement, acompte.
+- **Portrait** : image de 1800 px et colonne plus étroite sur ordinateur. **CGV** : plus de Wi-Fi demandé aux joueurs (le jeu s'en passe). Deux images qui ne servaient plus ont été retirées du site.
+- **Écarté** : faire citer une occasion ou une ville dans les avis (interdit par Google), écran d'avis dans l'application (le Wi-Fi du jeu n'a pas internet), mesure d'audience, pages longues tant que les places tiennent (relevé du 16/12 sur « animation loup-garou à domicile Lyon EVJF » : 1er, 2e, 4e, 5e), réseaux sociaux, plateformes à commission.
+- **Contrôles** : `_outils/controle-site.js` (10 pages × 3 écrans, 211 liens) et `_outils/controle-enligne.js`, aucun problème. Formulaire essayé pour de vrai par Alexandre : les trois cases arrivent bien.
+
 ### 2026-12-16 (suite) — La quête du premier jour : Les Messagers muets
 - **Demande d'Alexandre** : le premier vote se fait au hasard ; une quête facultative le remplace (débat compris, personne n'est éliminé) et donne des indices. Case « 📜 Quête du 1er jour » au salon, **décochée par défaut**. Sans objet en mode autonome, si le jour n'est pas piloté par le MJ, à moins de 4 vivants ou sans maire vivant : le premier jour est alors ordinaire.
 - **Déroulé** : sur la carte de l'aube, « 📜 La quête du jour » ; le MJ lit la phrase et la récompense, tirée au sort d'avance ; « Lancer la quête » donne les groupes de deux (un de trois si le nombre est impair). « Premier mot » : l'un mime 20 s, l'autre choisit parmi six mots proches en 10 s ; « Second mot » : on échange. Puis « Réussi » ou « Raté » sur chaque téléphone.
