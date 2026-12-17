@@ -262,15 +262,18 @@ function resoudreNuit() {
   // restantes resteraient « vivantes » sur les téléphones. Le maire qui meurt pendant que le
   // Chasseur attend de tirer transmet l'écharpe après le tir.
   if (state.phase === "chasseur") {
-    const maireMeurt = id => { if (id === state.mayor && !state.mayorTransferPending) ouvrirTransfert(id); };
+    const suites = id => {
+      if (id === state.mayor && !state.mayorTransferPending) ouvrirTransfert(id);
+      if (state.roles[id] === "Chasseur") faireTirer(id);   // un autre vise déjà : il prend son tour
+    };
     for (const d of deaths) {
       if (state.deadPlayers.includes(d.id)) continue;
       marquerMort(d.id, d.cause);
-      maireMeurt(d.id);
+      suites(d.id);
       const partenaire = state.lovers.includes(d.id) && state.lovers.find(l => l !== d.id);
       if (partenaire && !state.deadPlayers.includes(partenaire)) {
         marquerMort(partenaire, "amour");
-        maireMeurt(partenaire);
+        suites(partenaire);
       }
     }
   }
@@ -359,12 +362,13 @@ function lumieresAube(nbMorts) {
 // ===== MORT =====
 // Un joueur meurt : il est inscrit parmi les morts et au journal des morts (cause : « loups »,
 // « sorcière », « vote », « chasseur » ou « amour »), et tous les écrans l'apprennent (une mort
-// d'amour est annoncée comme telle). Ce que la mort déclenche ensuite reste à l'appelant.
-function marquerMort(id, cause) {
+// d'amour est annoncée comme telle). `tireur` : le prénom du Chasseur qui l'a abattu. Ce que la
+// mort déclenche ensuite reste à l'appelant.
+function marquerMort(id, cause, tireur) {
   const name = playerName(id), role = state.roles[id];
   state.deadPlayers.push(id);
   if (!state.gameStats.firstDead) state.gameStats.firstDead = { name, role };
-  state.gameStats.deathLog.push({ id, name, role, cause });
+  state.gameStats.deathLog.push({ id, name, role, cause, ...(tireur && { tireur }) });
   state.io.emit("deadPlayers", state.deadPlayers);
   if (cause === "amour") state.io.emit("loversDeathInfo", { id, name, role });
   state.io.emit("playerDied", { id, role, name });
@@ -392,8 +396,10 @@ function ouvrirTransfert(id) {
   state.mayorTransferContext = contexteDuTransfert();
   state.io.emit("newMayor", null);
 }
-// Un Chasseur mort va tirer : `contexte` dit ce qui suivra son tir (voir contexteDuTir)
+// Un Chasseur mort va tirer : `contexte` dit ce qui suivra son tir (voir contexteDuTir). Un autre
+// Chasseur est déjà appelé (morts ensemble) : il attend son tour (apresLeTir)
 function faireTirer(id, contexte = contexteDuTir()) {
+  if (state.currentChasseurShooter) { state.chasseursEnAttente.push(id); return; }
   state.currentChasseurShooter = id;
   state.chasseurPostContext = contexte;
   annoncerTir(id);
@@ -405,27 +411,29 @@ function faireTirer(id, contexte = contexteDuTir()) {
 let victoireAuMatin = false;
 const partieFinie = () => state.inNightResolution ? victoireAuMatin : phases.checkVictory();
 
-function killPlayer(id, cause) {
+function killPlayer(id, cause, tireur) {
   if (!id || state.deadPlayers.includes(id)) return;
   log.info('killPlayer', playerName(id), `(role=${state.roles[id]})`, 'cause=' + cause, 'phase=' + state.phase);
-  marquerMort(id, cause);
+  marquerMort(id, cause, tireur);
   // Son amoureux meurt de chagrin avec lui
   const morts = [id];
   const partenaire = state.lovers.includes(id) && state.lovers.find(l => l !== id);
   if (partenaire && !state.deadPlayers.includes(partenaire)) { marquerMort(partenaire, "amour"); morts.push(partenaire); }
 
-  // Ce que ces morts déclenchent : un Chasseur tire d'abord, le maire transmet son écharpe ensuite
-  // (apresLeTir) — aussi quand le maire est lui-même le Chasseur (choix d'Alexandre) ; sans l'un ni
-  // l'autre, la victoire est jugée. Le Chasseur et le maire voient tout après leur action.
-  const chasseur = morts.find(m => state.roles[m] === "Chasseur");
-  const maire    = morts.find(m => m === state.mayor);
-  morts.filter(m => m !== chasseur && m !== maire).forEach(sendDeadVision);
+  // Ce que ces morts déclenchent : un Chasseur tire d'abord (les deux, l'un après l'autre, s'ils
+  // s'aimaient), le maire transmet son écharpe ensuite (apresLeTir) — aussi quand le maire est
+  // lui-même le Chasseur (choix d'Alexandre) ; sans l'un ni l'autre, la victoire est jugée. Le
+  // Chasseur et le maire voient tout après leur action.
+  const chasseurs = morts.filter(m => state.roles[m] === "Chasseur");
+  const maire     = morts.find(m => m === state.mayor);
+  const tirAVenir = chasseurs.length > 0 || state.chasseursEnAttente.length > 0;
+  morts.filter(m => !chasseurs.includes(m) && m !== maire).forEach(sendDeadVision);
   if (maire && !state.mayorTransferPending) {
     if (state.phase === "lobby") { phases.checkVictory(); return; }
-    if (!chasseur && partieFinie()) return;
+    if (!tirAVenir && partieFinie()) return;
     ouvrirTransfert(maire);
   }
-  if (chasseur) { faireTirer(chasseur); return; }
+  if (tirAVenir) { chasseurs.forEach(c => faireTirer(c)); return; }
   if (maire) { if (state.dyingMayorId === maire) phases.setPhase("mayorTransfer"); return; }
   if (!state.inNightResolution) phases.checkVictory();
 }
@@ -459,15 +467,18 @@ function performChasseurShot(shooterId, targetId) {
   });
   // Tout le monde voit qui le Chasseur a emporté (le MJ raconte la suite)
   state.io.emit("chasseurATire", { id: targetId, name: playerName(targetId), nuit: postCtx !== "day" });
-  killPlayer(targetId, "chasseur");
+  killPlayer(targetId, "chasseur", playerName(shooterId));
   lights.flash("flash.death");
   // Un second Chasseur abattu (ou mort d'amour) tire à son tour : la suite attend son tir
   if (state.phase === "chasseur" && !state.currentChasseurShooter) apresLeTir(postCtx);
 }
 
-// Après le tir du Chasseur (ou faute de cible) : victoire, transmission d'écharpe en attente,
-// sinon la suite de sa mort — la nuit après un vote du jour, le jour après une mort de nuit
+// Après le tir du Chasseur (ou faute de cible) : l'autre Chasseur mort avec lui tire à son tour ;
+// puis victoire, transmission d'écharpe en attente, sinon la suite de sa mort — la nuit après un
+// vote du jour, le jour après une mort de nuit
 function apresLeTir(postCtx) {
+  const suivant = alivePlayers().length ? state.chasseursEnAttente.shift() : null;
+  if (suivant) { faireTirer(suivant, postCtx); return; }
   if (phases.checkVictory()) return;
   if (state.mayorTransferPending && state.dyingMayorId) phases.setPhase("mayorTransfer");
   else if (postCtx === "day") ouvrirNuit(false);

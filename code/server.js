@@ -408,6 +408,7 @@ io.on("connection", socket => {
   socket.on("voteMayor",     target => votes.handleVoteMayor(socket, actuel(target)));
   socket.on("mjOuvrirVoteMaire", () => votes.handleOuvrirVoteMaire(socket));
   socket.on("mjAutreVillage",    () => votes.handleAutreVillage(socket));
+  socket.on("mjVillageClassique", () => votes.handleVillageClassique(socket));
   socket.on("lockMayorVote", ()     => votes.handleLockMayorVote(socket));
   socket.on("maireAuSort",   ()     => votes.handleMaireAuSort(socket));
 

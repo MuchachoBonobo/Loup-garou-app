@@ -602,11 +602,11 @@ const s15 = () => scenario("S15", "Deux Chasseurs à la chaîne après un vote ;
   check("S15-le MJ reçoit le détail des votes des loups et du jour", reserves.every(e => recusParMJ.has(e)), [...recusParMJ].join());
   check("S15-aucun téléphone ne le reçoit", recusParTelephones.size === 0, [...recusParTelephones].join());
 
-  // « Tireur d'élite » : le Chasseur dont le tir emporte un loup (le dernier Chasseur mort avant lui)
+  // « Tireur d'élite » : le Chasseur dont le tir emporte un loup
   const joueurs = ["C1", "C2", "L"].map(n => ({ id: n, name: n }));
   const medailles = buildBadges({ players: joueurs, roles: { C1: "Chasseur", C2: "Chasseur", L: "Loup" }, deadPlayers: ["C1", "C2", "L"],
     lovers: [], winner: "villagers", gameStats: { deathLog: [
-      { name: "C1", role: "Chasseur", cause: "vote" }, { name: "C2", role: "Chasseur", cause: "chasseur" }, { name: "L", role: "Loup", cause: "chasseur" }] } });
+      { name: "C1", role: "Chasseur", cause: "vote" }, { name: "C2", role: "Chasseur", cause: "chasseur", tireur: "C1" }, { name: "L", role: "Loup", cause: "chasseur", tireur: "C2" }] } });
   check("S15-« Tireur d'élite » au Chasseur qui a abattu le loup, pas à l'autre",
     medailles.C2[0].label === "Tireur d'élite" && medailles.C1[0].label !== "Tireur d'élite", JSON.stringify(medailles));
 });
@@ -1123,6 +1123,68 @@ const s27 = () => scenario("S27", "Dépouillement : pause et reconnexion", async
   check("S27-le verdict désigne la cible sous sa nouvelle connexion", resultat && resultat.id === cible2.id && resultat.name === cible.name, JSON.stringify({ resultat, nouvelId: cible2.id }));
 });
 
+// S28 — Deux Chasseurs morts ensemble : chacun tire, l'un après l'autre (avant : le premier seul).
+//   a) la nuit : les loups tuent l'un, la Sorcière empoisonne l'autre ; le premier abat le maire, le
+//      second (qui a rechargé son téléphone en attendant) tire aussi, puis l'écharpe est transmise ;
+//   b) le jour : le village élimine l'un, l'autre meurt de chagrin ; le premier abat le dernier loup,
+//      le second tire quand même, puis le village gagne. La médaille va à celui qui a abattu le loup.
+const s28 = () => scenario("S28", "Deux Chasseurs morts ensemble : chacun tire", async all => {
+  const unVillageois = (players, roleOf) => players.find(p => roleOf[p.name] === "Villageois");
+  const appel = (temoin, tireur, ms = 12000) => attendre(temoin.s, "chasseurMustShoot", ms, id => id === tireur.s.id);
+  {
+    const { mj, avecRole } = await preparerPartie(all, ["A","B","C","D","E","F","G","H"].map(n => "s28a_" + n), { loup: 1, sorciere: 1, chasseur: 2 }, unVillageois);
+    const [loup] = avecRole("Loup"), [sorciere] = avecRole("Sorcière"), [c1, c2] = avecRole("Chasseur"), [maire, v2, v3] = avecRole("Villageois");
+    const phases = [];
+    loup.s.on("phase", p => phases.push(p));
+    const victimeP = attendre(sorciere.s, "nightVictim", 10000);
+    await attaqueDuLoup(mj, loup, c1);
+    await victimeP;
+    sorciere.s.emit("witchKill", c2.s.id);
+    await sleep(100);
+    const tir1 = appel(loup, c1, 20000);
+    sorciere.s.emit("witchDone");
+    check("S28a-nuit : le premier Chasseur est appelé à tirer", await arrive(tir1));
+    await reconnecter(all, c2);
+    await sleep(300);
+    const tir2 = appel(loup, c2);
+    c1.s.emit("chasseurAction", maire.s.id);
+    check("S28a-le second tire aussi, même après avoir rechargé son téléphone", await arrive(tir2));
+    check("S28a-l'écharpe attend les deux tirs", !phases.includes("mayorTransfer"), phases.join(","));
+    const transmission = attendre(loup.s, "mayorMustTransfer", 12000, id => id === maire.s.id);
+    c2.s.emit("chasseurAction", v2.s.id);
+    check("S28a-puis le maire abattu transmet l'écharpe", await arrive(transmission));
+    const jour = attendrePhase(loup.s, "day", 12000);
+    await sleep(300);
+    maire.s.emit("mayorTransferChoice", v3.s.id);
+    check("S28a-et le jour se lève", await arrive(jour));
+  }
+  {
+    const { mj, players, avecRole } = await preparerPartie(all, ["A","B","C","D","E","F","G","H"].map(n => "s28b_" + n), { loup: 1, cupidon: 1, chasseur: 2 }, unVillageois);
+    const [loup] = avecRole("Loup"), [cupidon] = avecRole("Cupidon"), [c1, c2] = avecRole("Chasseur"), [maire, v2, v3] = avecRole("Villageois");
+    await cupidonUnit(mj, cupidon, c1, c2, maire);
+    await nuitLoupUnique(mj, players, loup, v2);
+    let victoire = false;
+    mj.on("victoireEnAttente", () => { victoire = true; });
+    const resumeP = attendre(maire.s, "gameSummary", 40000);
+    const tir1 = appel(maire, c1, 25000);
+    mj.emit("startVote");
+    await sleep(300);
+    players.filter(p => p !== c1 && p !== v2).forEach(p => p.s.emit("voteDay", c1.s.id));
+    await sleep(300);
+    mj.emit("lockDayVotes");
+    check("S28b-vote : le Chasseur éliminé est appelé à tirer", await arrive(tir1));
+    const tir2 = appel(maire, c2);
+    c1.s.emit("chasseurAction", loup.s.id);
+    check("S28b-son amoureux, Chasseur lui aussi, tire à son tour", await arrive(tir2));
+    check("S28b-la victoire attend le second tir", !victoire);
+    c2.s.emit("chasseurAction", v3.s.id);
+    const resume = await resumeP.catch(() => null);
+    check("S28b-puis le village gagne", !!resume && resume.winner === "villagers", resume && resume.winner);
+    const tireurs = resume ? Object.keys(resume.badges).filter(n => resume.badges[n].some(b => b.label === "Tireur d'élite")) : [];
+    check("S28b-« Tireur d'élite » à celui qui a abattu le loup", tireurs.join() === c1.name, tireurs.join());
+  }
+});
+
 // Démarrage du serveur et exécution des scénarios
 async function main() {
   console.log("═".repeat(62));
@@ -1133,7 +1195,7 @@ async function main() {
   console.log("  Serveur test prêt : http://localhost:" + TEST_PORT + "\n");
 
   // SCENARIOS=S25,S26 : seulement ceux-là (mise au point)
-  const tous = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20, s21, s22, s23, s24, s25, s26, s27];
+  const tous = [s1, s2, s3, s4, s5, s6, s7, s8, s9, s10, s11, s12, s13, s14, s15, s16, s17, s18, s19, s20, s21, s22, s23, s24, s25, s26, s27, s28];
   const choisis = (process.env.SCENARIOS || "").split(",").filter(Boolean);
   for (const s of choisis.length ? tous.filter((_, i) => choisis.includes("S" + (i + 1))) : tous) {
     await s();

@@ -109,6 +109,7 @@ function partieNeuve() {
     // Transmission d'écharpe, tir du Chasseur
     mayorTransferPending: false, dyingMayorId: null, mayorTransferContext: "",
     chasseurPostContext: null, currentChasseurShooter: null,
+    chasseursEnAttente: [],   // morts en même temps que celui qui vise : ils tirent ensuite
 
     // Pause
     gamePaused: false, pausedVoteRemainingMs: null,
@@ -286,7 +287,7 @@ const CHAMPS_JOUEUR = ["mayor", "currentChasseurShooter", "dyingMayorId", "corbe
   "protectedTarget", "lastProtectedTarget", "protectionQuete", "angeVainqueur"];
 function remplacerIdentifiant(ancien, nouveau, role) {
   if (role) { state.roles[nouveau] = role; delete state.roles[ancien]; }
-  [state.lovers, state.deadPlayers, state.tiebreakCandidates].forEach(liste => {
+  [state.lovers, state.deadPlayers, state.tiebreakCandidates, state.chasseursEnAttente].forEach(liste => {
     const i = liste.indexOf(ancien);
     if (i >= 0) liste[i] = nouveau;
   });

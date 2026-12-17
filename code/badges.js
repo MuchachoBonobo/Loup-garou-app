@@ -177,12 +177,9 @@ function buildBadges({ players, roles, deadPlayers, lovers, gameStats, winner, i
     });
   }
 
-  // 🔫 Tireur d'élite — Chasseur qui a tué un loup en mourant : un loup abattu par le Chasseur
-  // (cause « chasseur »), le tireur étant le dernier Chasseur mort avant lui
-  deathLog.forEach((d, i) => {
-    if (d.cause !== "chasseur" || d.role !== "Loup") return;
-    const tireur = deathLog.slice(0, i).reverse().find(x => x.role === "Chasseur");
-    if (tireur) give(tireur.name, "tireur", {
+  // 🔫 Tireur d'élite — Chasseur qui a abattu un loup en mourant (`tireur` : son prénom)
+  deathLog.forEach(d => {
+    if (d.tireur && d.role === "Loup") give(d.tireur, "tireur", {
       emoji: "🔫",
       label: "Tireur d'élite",
       desc: "A descendu un loup en mourant."

@@ -49,7 +49,7 @@ const CHAMPS = [
   // Mode autonome, pause
   "autoMode", "autoVoteMode", "gamePaused",
   // Chasseur, transmission d'écharpe
-  "currentChasseurShooter", "chasseurPostContext",
+  "currentChasseurShooter", "chasseurPostContext", "chasseursEnAttente",
   "dyingMayorId", "mayorTransferPending", "mayorTransferContext",
 ];
 // Valeur par défaut : celle d'une partie neuve ; la phase est reprise telle quelle

@@ -13,7 +13,7 @@ const lights  = require('./lights');
 const { buildDeathNarrative } = require('./death-narratives');
 const council = require('./council');
 const quete   = require('./quete');
-const { tirerVillage } = require('./villages');
+const { tirerVillage, VILLAGE_CLASSIQUE } = require('./villages');
 
 // Garde-fou : si le Maire ne tranche jamais une égalité (mort, déconnecté,
 // absent), on départage automatiquement au hasard après ce délai.
@@ -636,12 +636,14 @@ function handleOuvrirVoteMaire(socket) {
   publierElection();
   phases.runBotsForPhase("mayorVote");
 }
-// « 🔄 Autre village » : tant que le vote n'est pas ouvert
-function handleAutreVillage(socket) {
+// « 🔄 Autre village », « 🏡 Village classique » : tant que le vote n'est pas ouvert
+function changerVillage(socket, choisir) {
   if (!isMJ(socket.id) || state.phase !== "mayorVote" || state.mayor || state.voteMaireOuvert) return;
-  state.village = tirerVillage();
+  state.village = choisir();
   publierElection();
 }
+function handleAutreVillage(socket)     { changerVillage(socket, tirerVillage); }
+function handleVillageClassique(socket) { changerVillage(socket, () => VILLAGE_CLASSIQUE); }
 
 function handleLockMayorVote(socket) {
   // Un double toucher sur « Lancer le vote » validait aussitôt une urne vide : partie sans maire
@@ -856,7 +858,7 @@ Object.assign(module.exports, {
   etatRevelation, suspendreRevelation, reprendreRevelation,
   publierVotesDuJour, publierVotesDuMaire, publierVotesDesLoups,
   // Handlers socket
-  handleVoteMayor, handleOuvrirVoteMaire, handleAutreVillage, handleLockMayorVote, handleMaireAuSort,
+  handleVoteMayor, handleOuvrirVoteMaire, handleAutreVillage, handleVillageClassique, handleLockMayorVote, handleMaireAuSort,
   handleStartVote, handleVoteDay, handleLockDayVotes, handleSkipDayVote,
   handleVoteWolf, handleLockWolfVotes,
   handleTiebreakChoice, handleBulletinSuivant,

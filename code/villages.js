@@ -38,6 +38,10 @@ const VILLAGES = [
   { nom: "Village sans maire", phrase: "Les quatre derniers sont partis en courant. Pourquoi resteriez-vous ?" },
 ];
 
+// « 🏡 Village classique » : ni thème ni question, le MJ mène les discours à sa façon (Alexandre,
+// 2026-12-17 : une première partie sans trop de nouveautés)
+const VILLAGE_CLASSIQUE = { nom: "Village classique", phrase: "" };
+
 // Les villages pas encore sortis, déjà mélangés. Vide : on remélange tout. Ce paquet dure autant
 // que le serveur, pas qu'une partie : aucun village ne revient dans la soirée avant les 27.
 let paquet = [];
@@ -46,4 +50,4 @@ function tirerVillage() {
   return paquet.pop();
 }
 
-module.exports = { VILLAGES, tirerVillage };
+module.exports = { VILLAGES, VILLAGE_CLASSIQUE, tirerVillage };

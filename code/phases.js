@@ -102,6 +102,9 @@ function setPhase(p) {
     state.io.emit("councilEventEnd");
   }
 
+  // Quand on QUITTE le tir (phase forcée par le MJ comprise) : plus personne ne vise ni n'attend
+  if (previousPhase === "chasseur" && p !== "chasseur") { state.currentChasseurShooter = null; state.chasseursEnAttente = []; }
+
   if (p === "mayorVote") votes.preparerElection(previousPhase !== p);
   if (p === "wolves") versMJ("soundPlay", "wolves");
 

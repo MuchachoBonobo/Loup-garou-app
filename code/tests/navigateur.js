@@ -161,8 +161,10 @@ async function election({ mj, tel, pages, noms, id, etapeMJ }, maire, sonVote) {
   const lireVillage = () => mj.evaluate(() => [document.getElementById("mjVillageNom").innerText, document.getElementById("mjVillagePhrase").innerText]);
   const [village, phrase] = await lireVillage();
   check("MJ : le village et sa phrase à lire", await affiche(mj, "#mjVillage") && village.startsWith("Village") && phrase.length > 20, village + " / " + phrase);
+  await clic(mj, "#mjVillageClassique");
+  check("« Village classique » : son nom seul, et son bouton s'efface", await attendre(mj, () => document.getElementById("mjVillageNom").innerText === "Village classique" && !document.getElementById("mjVillagePhrase").innerText && getComputedStyle(document.getElementById("mjVillageClassique")).display === "none"));
   await clic(mj, "#mjAutreVillage");
-  check("« Autre village » en change", await attendre(mj, v => document.getElementById("mjVillageNom").innerText !== v, village));
+  check("« Autre village » en tire un autre, avec sa question", await attendre(mj, v => ![v, "Village classique"].includes(document.getElementById("mjVillageNom").innerText) && document.getElementById("mjVillagePhrase").innerText.length > 20, village));
   const [choisi] = await lireVillage();
   check("aucun téléphone ne connaît le village", await tous(pages, p => p.evaluate(v => !document.documentElement.innerHTML.includes(v), choisi)));
   // En partie, le MJ garde le QR code sous la main, pour un joueur qui a perdu la page
@@ -171,7 +173,7 @@ async function election({ mj, tel, pages, noms, id, etapeMJ }, maire, sonVote) {
   await clic(mj, "#qrFullscreen button");
   await etapeMJ("MJ : « Lancer le vote » en haut", "Lancer le vote");
   check("le vote ouvert, l'écran d'attente s'efface", await tous(pages, p => attendre(p, () => getComputedStyle(document.getElementById("dayDebateScreen")).display === "none")));
-  check("plus de « Autre village » pendant le vote", await mj.evaluate(() => getComputedStyle(document.getElementById("mjAutreVillage")).display === "none"));
+  check("plus moyen de changer de village pendant le vote", await mj.evaluate(() => ["mjAutreVillage", "mjVillageClassique"].every(b => getComputedStyle(document.getElementById(b)).display === "none")));
   check("les boutons « Voter » du maire sont là", await tous(pages, p => attendre(p, n => document.querySelectorAll('#players button[onclick^="voteMayor"]').length === n, noms.length - 1)));
   const pourLeMaire = boutonJoueur("voteMayor", await id(maire));
   for (const n of noms) if (n !== maire) await clic(tel[n], pourLeMaire);
