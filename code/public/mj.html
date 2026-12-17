@@ -62,12 +62,14 @@
   <div id="mjVillage" style="display:none;text-align:center;background:rgb(var(--or-fond));border:1px solid rgb(var(--or-sombre));border-radius:12px;padding:18px 16px;margin-bottom:12px;">
     <div id="mjVillageNom" class="titre" style="font-size:24px;font-weight:bold;color:rgb(var(--or-vif));margin-bottom:10px;"></div>
     <div id="mjVillagePhrase" style="font-size:20px;line-height:1.5;color:rgb(var(--or-clair));max-width:560px;margin:0 auto;"></div>
-    <button id="mjAutreVillage" class="btn" onclick="socket.emit('mjAutreVillage')" style="padding:10px 14px;font-size:15px;margin:16px 4px 0;">🔄 Autre village</button>
-    <button id="mjVillageClassique" class="btn" onclick="socket.emit('mjVillageClassique')" style="padding:10px 14px;font-size:15px;margin:16px 4px 0;">🏡 Village classique</button>
   </div>
   <div id="mayorVotes" style="margin-bottom:8px;min-height:20px;"><span style="color:rgb(var(--n4));font-size:12px;">—</span></div>
-  <!-- Personne ne veut être maire : le hasard désigne un vivant (Alexandre, 2026-12-13) -->
-  <button id="mjMaireAuSort" class="btn" onclick="maireAuSort()" style="display:none;padding:10px 14px;font-size:15px;">🎲 Tirer le maire au sort</button>
+  <div style="display:flex;flex-wrap:wrap;gap:8px;">
+    <button id="mjAutreVillage" class="btn" onclick="socket.emit('mjAutreVillage')" style="display:none;padding:10px 14px;font-size:15px;">🔄 Autre village</button>
+    <button id="mjVillageClassique" class="btn" onclick="socket.emit('mjVillageClassique')" style="display:none;padding:10px 14px;font-size:15px;">🏡 Village classique</button>
+    <!-- Personne ne veut être maire : le hasard désigne un vivant (Alexandre, 2026-12-13) -->
+    <button id="mjMaireAuSort" class="btn" onclick="maireAuSort()" style="display:none;padding:10px 14px;font-size:15px;">🎲 Tirer le maire au sort</button>
+  </div>
 </div>
 
 <!-- LA QUÊTE DU PREMIER JOUR — à la place du jour, tant qu'elle dure (js/quete.js) -->
@@ -1397,27 +1399,28 @@ socket.on("newMayor", (id, info)=>{
   const ancien = mayorId; mayorId = id; renderRoles(); majActionSuivante();
   // Le maire désigné, avec sa photo, comme sur les téléphones (pas pour un maire qui se reconnecte)
   if (id && id !== ancien && !isGameOver && !(info && info.reconnexion)) {
-    const village = currentPhaseForBar === "mayorVote" && _mjElection && _mjElection.village;
+    const village = info && info.village;
     montrerCarteMaire(id, info && info.auSort ? "🎲 Tiré au sort" : currentPhaseForBar === "mayorTransfer" ? "🏛️ Reçoit l'écharpe"
-      : village && village.phrase ? `👑 Maire du ${village.nom.replace("Village", "village")}` : "👑 Nouveau maire");
+      : village ? `👑 Maire du ${village.replace("Village", "village")}` : "👑 Nouveau maire");
     document.getElementById("chasseurPanel").style.display = "none";   // le successeur est choisi
   }
 });
 // ===== L'ÉLECTION : LE VILLAGE, PUIS LE VOTE =====
-// { village: { nom, phrase } | null, ouvert } pendant l'élection, sinon null ; le village classique
-// n'a pas de phrase
+// { village: { nom, phrase } | null, ouvert } pendant l'élection, sinon null. Le village classique n'a
+// pas de phrase : rien à lire, son nom ne s'affiche nulle part (Alexandre, 2026-12-17)
 let _mjElection = null;
+function villageATheme() { const v = _mjElection && _mjElection.village; return v && v.phrase ? v : null; }
 socket.on("electionMaire", e => afficherElection(e));
 function afficherElection(e) {
   _mjElection = e || null;
-  const village = _mjElection && _mjElection.village, ouvert = !!_mjElection && _mjElection.ouvert;
+  const village = villageATheme(), ouvert = !!_mjElection && _mjElection.ouvert;
   document.getElementById("mjVillage").style.display = village ? "block" : "none";
   if (village) {
     document.getElementById("mjVillageNom").textContent = village.nom;
-    document.getElementById("mjVillagePhrase").textContent = village.phrase && `« ${village.phrase} »`;
-    document.getElementById("mjVillageClassique").style.display = ouvert || !village.phrase ? "none" : "";
+    document.getElementById("mjVillagePhrase").textContent = `« ${village.phrase} »`;
   }
-  document.getElementById("mjAutreVillage").style.display = ouvert ? "none" : "";
+  document.getElementById("mjAutreVillage").style.display = _mjElection && _mjElection.village && !ouvert ? "" : "none";
+  document.getElementById("mjVillageClassique").style.display = village && !ouvert ? "" : "none";
   document.getElementById("mayorVotes").style.display = ouvert ? "" : "none";
   majActionSuivante();
 }

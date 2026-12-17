@@ -41,7 +41,7 @@
 <div id="mayorCard" class="plein-ecran" style="display:none;z-index:9997;background:radial-gradient(ellipse at center,rgb(var(--or-fond)) 0%,rgb(var(--or-nuit)) 100%);">
   <div id="mayorCardPhoto"></div>
   <div class="card-title" id="mayorCardNom"></div>
-  <div class="card-text">Nouveau Maire</div>
+  <div class="card-text" id="mayorCardTexte"></div>
 </div>
 
 <div id="offlineBanner">
@@ -571,11 +571,13 @@ function scheduleRender() {
   requestAnimationFrame(() => { _renderPending = false; render(); });
 }
 
-function showMayorCard(p) {
+// `village` : le village à thème de l'élection (« Village des radins »), absent sinon
+function showMayorCard(p, village) {
   const card = document.getElementById("mayorCard");
   // Photo du nouveau maire (initiale colorée s'il n'en a pas)
   document.getElementById("mayorCardPhoto").innerHTML = playerAvatar(p, 110, false);
   document.getElementById("mayorCardNom").innerText = p.name;
+  document.getElementById("mayorCardTexte").innerText = village ? `Maire du ${village.replace("Village", "village")}` : "Nouveau Maire";
   card.style.display = "flex";
   card.setAttribute("data-open","1");
   card.style.animation = "fadeIn 0.5s ease forwards";
@@ -1879,7 +1881,7 @@ socket.on("newMayor", (id, info)=>{
   // le maire qui se reconnecte (nouvel identifiant) n'est pas réannoncé
   if(id && id!==prevMayor && !gameIsOver && !(info && info.reconnexion)){
     const p=players.find(x=>x.id===id);
-    if(p) showMayorCard(p);
+    if(p) showMayorCard(p, info && info.village);
     // Vibration plus longue si c'est moi le nouveau maire
     if(id === socket.id) vibrateIfDay([100, 50, 100, 50, 300]);
     else vibrateIfDay(150);

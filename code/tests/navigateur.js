@@ -162,11 +162,11 @@ async function election({ mj, tel, pages, noms, id, etapeMJ }, maire, sonVote) {
   const [village, phrase] = await lireVillage();
   check("MJ : le village et sa phrase à lire", await affiche(mj, "#mjVillage") && village.startsWith("Village") && phrase.length > 20, village + " / " + phrase);
   await clic(mj, "#mjVillageClassique");
-  check("« Village classique » : son nom seul, et son bouton s'efface", await attendre(mj, () => document.getElementById("mjVillageNom").innerText === "Village classique" && !document.getElementById("mjVillagePhrase").innerText && getComputedStyle(document.getElementById("mjVillageClassique")).display === "none"));
+  check("« Village classique » : plus rien à lire, et son bouton s'efface", await attendre(mj, () => ["mjVillage", "mjVillageClassique"].every(b => getComputedStyle(document.getElementById(b)).display === "none")));
   await clic(mj, "#mjAutreVillage");
-  check("« Autre village » en tire un autre, avec sa question", await attendre(mj, v => ![v, "Village classique"].includes(document.getElementById("mjVillageNom").innerText) && document.getElementById("mjVillagePhrase").innerText.length > 20, village));
+  check("« Autre village » en tire un autre, avec sa question", await affiche(mj, "#mjVillage") && await attendre(mj, v => document.getElementById("mjVillageNom").innerText !== v && document.getElementById("mjVillagePhrase").innerText.length > 20, village));
   const [choisi] = await lireVillage();
-  check("aucun téléphone ne connaît le village", await tous(pages, p => p.evaluate(v => !document.documentElement.innerHTML.includes(v), choisi)));
+  check("aucun téléphone ne connaît le village avant l'élection", await tous(pages, p => p.evaluate(v => !document.documentElement.innerHTML.includes(v), choisi)));
   // En partie, le MJ garde le QR code sous la main, pour un joueur qui a perdu la page
   await clic(mj, "#qrBtn");
   check("MJ : le symbole QR montre le code et la consigne du prénom", await attendre(mj, () => getComputedStyle(document.getElementById("qrFullscreen")).display !== "none" && document.querySelector("#qrFullscreenCode img")?.naturalWidth > 0 && document.getElementById("qrFullscreenConsigne").innerText.includes("même prénom")));
@@ -181,7 +181,7 @@ async function election({ mj, tel, pages, noms, id, etapeMJ }, maire, sonVote) {
   await sleep(1100);   // double toucher ignoré par le serveur juste après l'ouverture
   await etapeMJ("MJ : « Valider le Maire » en haut", "Valider le Maire");
   check("MJ : la carte du maire nomme le village", await attendre(mj, v => document.getElementById("mjMaireSousTitre").textContent.toLowerCase().includes(v.toLowerCase()), choisi));
-  check("la carte du maire s'affiche partout", await tous(pages, p => attendre(p, () => document.getElementById("mayorCard").hasAttribute("data-open"))));
+  check("la carte du maire s'affiche partout, avec le nom du village", await tous(pages, p => attendre(p, v => document.getElementById("mayorCard").hasAttribute("data-open") && document.getElementById("mayorCardTexte").textContent.toLowerCase().includes(v.toLowerCase()), choisi)));
 }
 
 // Un téléphone qui regarde la liste des joueurs, autre que celui de `nom`

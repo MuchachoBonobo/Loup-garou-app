@@ -114,7 +114,9 @@ function performLockMayorVote(auSort = false) {
     state.mayor = winnerId;
     state.gameStats.mayorName = playerName(state.mayor);
     if (auSort) log.info('maire tiré au sort', state.gameStats.mayorName);
-    state.io.emit("newMayor", state.mayor, auSort ? { auSort: true } : undefined);
+    // La carte du maire nomme le village, partout ; pas le village classique, qui n'a pas de phrase
+    const village = state.village && state.village.phrase ? state.village.nom : undefined;
+    state.io.emit("newMayor", state.mayor, { auSort, village });
     lights.flash("flash.bell");
     if (state.lovers.length === 2) versMJ("loversInfo", state.lovers);
     state.mayorVote = {};

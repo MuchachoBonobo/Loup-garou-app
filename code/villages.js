@@ -2,7 +2,8 @@
 // village tiré au sort et une question, que le MJ lit à voix haute. Les candidats répondent tous à
 // la même question ; le maire est celui qui a le mieux défendu ce village-là.
 //
-// Le nom et la phrase ne vont qu'à la tablette du MJ, jamais aux téléphones.
+// La phrase ne va qu'à la tablette du MJ, jamais aux téléphones ; le nom n'y arrive qu'avec la carte
+// du maire élu (Alexandre, 2026-12-17).
 // Textes choisis par Alexandre (27 gardés sur 30). `nom` commence par « Village » : la carte du
 // maire élu dit « Maire du village des radins ».
 
