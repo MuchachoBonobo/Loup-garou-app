@@ -69,7 +69,18 @@ function nouvelleSoiree() {
   log.info('nouvelle soirée : classement remis à zéro');
 }
 
+// Un joueur change de prénom entre deux parties : ses points le suivent. Si le nouveau prénom a
+// déjà des points (un ancien joueur parti), les deux comptes s'additionnent.
+function renommer(ancien, nouveau) {
+  const a = ancien.toLowerCase(), n = nouveau.toLowerCase(), s = soiree.scores[a];
+  if (!s) return;
+  delete soiree.scores[a];
+  const d = soiree.scores[n] || { points: 0, parties: 0 };
+  soiree.scores[n] = { nom: nouveau, points: d.points + s.points, parties: d.parties + s.parties };
+  sauver();
+}
+
 // Résumé pour l'écran du MJ : nombre de parties de la soirée et classement
 function resume() { return { parties: soiree.parties || 0, classement: classement() }; }
 
-module.exports = { enregistrerPartie, classement, nouvelleSoiree, resume };
+module.exports = { enregistrerPartie, classement, nouvelleSoiree, resume, renommer };

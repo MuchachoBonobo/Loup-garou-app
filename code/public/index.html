@@ -132,6 +132,10 @@
 
   <!-- Selfie : optionnel, simple input file qui ouvre la caméra frontale sur mobile -->
   <div id="photoSection" style="display:none;margin-top:16px;text-align:center;">
+    <!-- Le crayon : changer de prénom entre deux parties (Alexandre, 2026-12-28) -->
+    <div style="margin-bottom:10px;font-size:18px;font-weight:bold;color:rgb(var(--n8));">
+      <span id="monPrenom"></span><button id="crayonPrenom" onclick="modifierPrenom()" aria-label="Changer mon prénom" style="background:none;border:none;padding:4px 8px;margin:0;font-size:18px;cursor:pointer;">✏️</button>
+    </div>
     <div id="photoPreviewWrap" style="display:flex;justify-content:center;margin-bottom:10px;">
       <div id="photoPlaceholder" style="width:96px;height:96px;border-radius:50%;background:rgb(var(--n2));border:2px dashed rgb(var(--n4));display:flex;align-items:center;justify-content:center;color:rgb(var(--n5));font-size:36px;">📷</div>
       <img id="photoPreview" style="display:none;width:96px;height:96px;border-radius:50%;object-fit:cover;border:2px solid rgb(var(--lune-vif));">
@@ -331,6 +335,18 @@ function ecrireIdentite(cle, valeur) {
   try { sessionStorage.setItem(cle, valeur); } catch (_) {}
   try { localStorage.setItem(cle, valeur); } catch (_) {}
 }
+
+// ===== BOUTON RETOUR DU TÉLÉPHONE =====
+// Deuxième soirée : revenus de l'appareil photo, des joueurs touchaient « retour » et quittaient la
+// page du jeu (ouverte depuis le QR code, elle n'a pas de page d'avant). Une étape d'historique en
+// plus absorbe ce retour. Chrome saute celles posées sans geste du joueur : on la pose donc au
+// toucher, une seule à la fois.
+function poserGardeRetour() {
+  if (history.state && history.state.garde) return;
+  try { history.pushState({ garde: true }, ""); } catch (_) {}
+}
+document.addEventListener("click", poserGardeRetour, true);
+window.addEventListener("popstate", () => fermerPhotoZoom());
 
 // ===== PHOTO EN GRAND =====
 // Un toucher sur la photo d'un joueur (liste, carte des morts, écran de fin) l'affiche en grand.
@@ -610,6 +626,13 @@ socket.on("connect", () => {
     if (!_wasConnected) apresRejoindre();
     // Plein écran redemandé au prochain toucher (les navigateurs exigent un geste)
     _pleinEcranADemander = true;
+  } else {
+    // Page rouverte depuis le QR code (deuxième soirée : sans cela, en pleine partie, le joueur
+    // voyait la nuit sans son rôle, le champ « Rejoindre » caché dessous) : le dernier prénom
+    // saisi sur ce téléphone reprend sa place ; le serveur l'ignore au salon.
+    let dernier = "";
+    try { dernier = localStorage.getItem("lgName") || ""; } catch (_) {}
+    if (dernier) socket.emit("register", dernier, { reprise: true });
   }
   _wasConnected = true;
 });
@@ -675,7 +698,11 @@ socket.on("registerError", (msg, details)=>{
   document.getElementById("name").style.borderColor="rgb(var(--sang-vif))";
   document.getElementById("status").innerText="⚠️ "+msg;
 });
-socket.on("phase", p=>{ if(p==="lobby" && _rejoindreAuSalon){ _rejoindreAuSalon=false; join(); } });
+socket.on("phase", p=>{
+  if(p==="lobby" && _rejoindreAuSalon){ _rejoindreAuSalon=false; join(); }
+  // Partie lancée pendant un changement de prénom : il est abandonné
+  if(p!=="lobby" && _renommage){ document.getElementById("status").innerText=""; afficherSaisiePrenom(false); }
+});
 socket.on("autoResolve", msg => {
   const b = document.getElementById("autoResolveBanner");
   b.innerText = msg; b.style.display = "block";
@@ -1086,6 +1113,7 @@ function entrerDansLaNuit() {
 function join() {
   const name = document.getElementById("name").value.trim();
   if (!name) return;
+  if (_renommage) { socket.emit("renommer", name); return; }
   // Nom gardé pour la reconnexion automatique
   ecrireIdentite("lgName", name);
   entrerPleinEcran();
@@ -1095,10 +1123,33 @@ function join() {
 // Salon : la saisie du prénom (champ + « Rejoindre ») ou, une fois inscrit, la section photo,
 // visible jusqu'au lancement de la partie
 function afficherSaisiePrenom(saisie) {
+  if (!saisie) _renommage = false;
   document.getElementById("name").style.display = saisie ? "" : "none";
-  const b = document.querySelector("#lobby > button[onclick='join()']"); if (b) b.style.display = saisie ? "" : "none";
+  const b = document.querySelector("#lobby > button[onclick='join()']");
+  if (b) { b.style.display = saisie ? "" : "none"; b.textContent = _renommage ? "Valider" : "Rejoindre"; }
   document.getElementById("photoSection").style.display = saisie ? "none" : "block";
 }
+// Le crayon : le champ revient avec le prénom actuel, « Valider » renomme au lieu de rejoindre
+let _renommage = false;
+function modifierPrenom() {
+  const moi = players.find(p => p.id === socket.id);
+  if (!moi) return;
+  _renommage = true;
+  const champ = document.getElementById("name");
+  champ.value = moi.name;
+  champ.style.borderColor = "";
+  afficherSaisiePrenom(true);
+  champ.focus();
+}
+socket.on("renomme", nom => {
+  ecrireIdentite("lgName", nom);
+  document.getElementById("status").innerText = "";
+  afficherSaisiePrenom(false);
+});
+socket.on("renommerRefuse", msg => {
+  document.getElementById("name").style.borderColor = "rgb(var(--sang-vif))";
+  document.getElementById("status").innerText = "⚠️ " + msg;
+});
 function apresRejoindre() {
   afficherSaisiePrenom(false);
   requestWakeLock();
@@ -1164,6 +1215,12 @@ function renvoyerMaPhoto(liste) {
   if (moi && !moi.photo && photo.startsWith("data:image/")) socket.emit("setPhoto", photo);
 }
 
+// Mon prénom au salon, au-dessus de ma photo, avec son crayon
+function majMonPrenom() {
+  const moi = players.find(p => p.id === socket.id);
+  document.getElementById("monPrenom").textContent = moi ? moi.name : "";
+}
+
 // Pré-remplit le champ "nom" si on a déjà joué (UX mobile)
 window.addEventListener("DOMContentLoaded", () => {
   try {
@@ -1179,6 +1236,9 @@ socket.on("reconnected", state => {
   // Le serveur suppose la page à l'écran : on le corrige si elle est au second plan
   if (document.visibilityState !== "visible") socket.emit("visibilite", false);
   dismissIntro();
+  // Place reprise par une page rouverte : elle retient désormais son prénom, comme après « Rejoindre »
+  const moi = (state.players || []).find(p => p.id === socket.id);
+  if (moi && !lireIdentite("lgName")) { ecrireIdentite("lgName", moi.name); apresRejoindre(); }
   // Au salon (téléphone revenu après une coupure), son écran reste : la photo, la liste
   document.getElementById("lobby").style.display = state.phase === "lobby" ? "" : "none";
   players=state.players||[]; deadPlayers=state.deadPlayers||[];
@@ -1282,7 +1342,7 @@ function rafraichirPanneauPetiteFille(){
   petiteFilleSelection = sel.filter(id => players.some(p => p.id === id) && !deadPlayers.includes(id) && id !== socket.id);
   majPetiteFille();
 }
-socket.on("players", p=>{ traduireIdsApresReconnexion(p); players=p; renvoyerMaPhoto(p); rafraichirPanneauPetiteFille(); renderInfoPanel(); scheduleRender(); });
+socket.on("players", p=>{ traduireIdsApresReconnexion(p); players=p; renvoyerMaPhoto(p); majMonPrenom(); rafraichirPanneauPetiteFille(); renderInfoPanel(); scheduleRender(); });
 socket.on("mayorCountsPublic", c=>{ mayorCounts=c; renderVotesPanel(); scheduleRender(); });
 socket.on("voteMaireOuvert", ()=>{ voteMaireOuvert=true; vibrateIfDay([100, 50, 100]); updateDayDebateScreen(); scheduleRender(); });
 socket.on("mayorVoted", voterId=>{ mayorVotedSet.add(voterId); scheduleRender(); });
@@ -1567,6 +1627,8 @@ function updateActionPendingBanner() {
 
 socket.on("phase", p=>{
   if (gameIsOver && p !== "lobby") return;
+  // Page qui n'a pas (encore) rejoint : pas de voile ni d'écran de partie par-dessus « Rejoindre »
+  if (p !== "lobby" && !lireIdentite("lgName")) { phase = p; return; }
   _prevPhase = phase;
   phase=p;
   // Chasseur ou maire mourant : avec un MJ, l'annonce du mort reste jusqu'à son clic

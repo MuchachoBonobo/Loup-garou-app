@@ -138,6 +138,11 @@ function etatConnexions() {
 function envoyerConnexionsMJ() { versMJ("connexionsMJ", etatConnexions()); }
 
 // Le joueur retrouve sa place (liste des joueurs, registre des prénoms) sous sa nouvelle connexion
+// Prénom saisi par un joueur : 20 caractères au plus, sans les caractères du HTML
+function nettoyerPrenom(nom) {
+  return typeof nom === "string" ? nom.trim().slice(0, 20).replace(/[<>"'&]/g, '') : "";
+}
+
 function reprendrePlace(entree, p, id) {
   if (p) { p.id = id; p.connecte = true; p.ecranVisible = true; }
   entree.id = entree.oldId = id;
@@ -266,11 +271,13 @@ io.on("connection", socket => {
   });
 
   // ===== INSCRIPTION JOUEUR (avec gestion reconnexion) =====
-  socket.on("register", name => {
-    if (typeof name !== "string") return;
-    const trimmed = name.trim().slice(0, 20).replace(/[<>"'&]/g, '');
+  socket.on("register", (name, options) => {
+    const trimmed = nettoyerPrenom(name);
     const key = trimmed.toLowerCase();
     if (!trimmed) return;
+    // Page rouverte (QR code rescanné) : le téléphone propose le dernier prénom saisi sur lui. Il
+    // ne sert qu'à reprendre sa place dans une partie en cours ; au salon, « Rejoindre » reste.
+    if (options && options.reprise && state.phase === "lobby") return;
 
     // En partie : le joueur reprend sa place sous sa nouvelle connexion (page rechargée,
     // téléphone sorti de veille, autre téléphone)
@@ -351,6 +358,25 @@ io.on("connection", socket => {
     if (p.ecranVisible === v) return;
     p.ecranVisible = v;
     envoyerConnexionsMJ();
+  });
+
+  // Le crayon du salon (Alexandre, 2026-12-28 : des joueurs voulaient changer de prénom entre deux
+  // parties) : au salon seulement, jamais vers un prénom déjà pris
+  socket.on("renommer", nom => {
+    const nouveau = nettoyerPrenom(nom), p = state.players.find(x => x.id === socket.id);
+    if (state.phase !== "lobby" || !nouveau || !p || p.isBot) return;
+    const ancien = p.name, cle = nouveau.toLowerCase();
+    if (cle !== ancien.toLowerCase() && state.playerRegistry[cle]) { socket.emit("renommerRefuse", "Ce prénom est déjà pris."); return; }
+    const entree = state.playerRegistry[ancien.toLowerCase()] || entreeRegistre(p);
+    delete state.playerRegistry[ancien.toLowerCase()];
+    p.name = entree.name = nouveau;
+    state.playerRegistry[cle] = entree;
+    soiree.renommer(ancien, nouveau);
+    log.info('joueur renommé', ancien, '→', nouveau);
+    socket.emit("renomme", nouveau);
+    io.emit("players", state.players);
+    envoyerConnexionsMJ();
+    versMJ("soireeMJ", soiree.resume());
   });
 
   // Sauvegarde la photo (base64) d'un joueur. Cappée à 30 KB pour limiter la bande passante.
