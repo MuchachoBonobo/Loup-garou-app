@@ -136,7 +136,8 @@ body.vote-urgent { animation:bgPulse 0.65s ease infinite; }
 #offlineBanner.show { display:flex; }
 #offlineBanner .ob-emoji { font-size:60px; margin-bottom:20px; animation:pulse 1.5s infinite alternate; }
 #offlineBanner .ob-title { font-size:22px; color:rgb(var(--n5)); margin-bottom:12px; }
-#offlineBanner .ob-sub   { font-size:14px; color:rgb(var(--n4)); }
+#offlineBanner .ob-sub   { font-size:16px; line-height:1.7; color:rgb(var(--n6)); }
+#offlineBanner .ob-sub strong { color:rgb(var(--or-vif)); font-size:18px; }
 
 /* ===== ÉCRAN DE FIN ===== */
 #endScreen { display:none; max-width:520px; margin:0 auto; padding:0 10px 40px; }

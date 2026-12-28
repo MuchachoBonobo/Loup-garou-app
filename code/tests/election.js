@@ -120,7 +120,8 @@ const { check, bilan, arret } = compteur();
   elections.length = 0;
   mj.emit("assignRoles", composition);
   await attendrePhase(mj, "mayorVote"); await sleep(300);
-  check("nouvelle partie : un autre village, vote fermé", dernier().village.nom !== second.nom && dernier().ouvert === false, dernier());
+  // Peut-être le même village (1 chance sur 27) : le serveur a redémarré plus haut, son paquet est neuf
+  check("nouvelle partie : un village tiré au sort, vote fermé", !!dernier().village.phrase && dernier().ouvert === false, dernier());
   mj.emit("mjVillageClassique"); await sleep(200);
   recuJoueurs.length = 0;
   mj.emit("maireAuSort");

@@ -19,7 +19,7 @@
 "use strict";
 // Les fonctions passées à page.evaluate / waitForFunction (dont les conditions en MAJUSCULES : AFFICHE,
 // CARTE…) s'exécutent dans la page : elles ne voient pas les outils de ce fichier
-/* global document, getComputedStyle, players, role, socket, window, ecrireIdentite, sessionStorage, join, setTimeout, closeRoleReveal */
+/* global document, getComputedStyle, players, role, phase, socket, window, ecrireIdentite, sessionStorage, join, setTimeout, closeRoleReveal */
 const puppeteer = require("puppeteer-core");
 const { sleep, demarrerServeur, arreterServeur, compteur } = require("./outils");
 
@@ -431,7 +431,8 @@ async function partieQuete(P) {
   await clic(tel[maire], "#queteVu");
   check("« OK, j'ai vu » referme la réponse", await attendre(tel[maire], () => !/Loup-Garou|Villageois/.test(document.getElementById("quetePanel").innerText)));
   await etapeMJ("MJ « Lancer la nuit »", "Lancer la nuit");
-  check("la nuit tombe sur tous les téléphones", await tous(pages, p => attendre(p, () => document.getElementById("quetePanel").style.display === "none" && getComputedStyle(document.getElementById("nightCoverScreen")).display !== "none")));
+  // Le MJ de test a pu déjà appeler les loups : le loup voit alors ses victimes, pas le voile
+  check("la nuit tombe sur tous les téléphones", await tous(pages, p => attendre(p, () => document.getElementById("quetePanel").style.display === "none" && (getComputedStyle(document.getElementById("nightCoverScreen")).display !== "none" || (phase === "wolves" && role === "Loup")))));
 }
 
 async function main() {

@@ -5,7 +5,7 @@
  * Usage : node tests/reseau.js   (lancé aussi par npm test, quelques millisecondes)
  */
 "use strict";
-const { choisirAdresse } = require("../reseau");
+const { choisirAdresse, surLeWifiDuJeu } = require("../reseau");
 
 let echecs = 0;
 function check(nom, obtenu, attendu) {
@@ -35,5 +35,11 @@ check("tablette Android (adresses illisibles) : ADRESSE_DU_JEU", choix(null, "19
 const sansReglage = choisirAdresse(null, null);
 check("tablette Android sans ADRESSE_DU_JEU : 127.0.0.1 et un avertissement", sansReglage.adresse + " " + !!sansReglage.avertissement, "127.0.0.1 true");
 
-console.log(`\nBILAN : ${12 - echecs}/12 vérifications passées`);
+console.log("▶ Sur le Wi-Fi du jeu ?");
+check("sur le routeur, même avec une autre adresse que la sienne", surLeWifiDuJeu({ ...local, "wlan0": [v4("192.168.8.50")] }, "192.168.8.232"), true);
+check("sur le Wi-Fi du lieu", surLeWifiDuJeu({ ...local, "wlan0": [v4("192.168.1.150")] }, "192.168.8.232"), false);
+check("sur aucun Wi-Fi", surLeWifiDuJeu(local, "192.168.8.232"), false);
+check("adresse non réglée, ou illisible : on ne sait pas, pas d'alerte", [surLeWifiDuJeu({ "Wi-Fi": [v4("192.168.1.100")] }, null), surLeWifiDuJeu(null, "192.168.8.232")].join(), ",");
+
+console.log(`\nBILAN : ${16 - echecs}/16 vérifications passées`);
 process.exit(echecs ? 1 : 0);

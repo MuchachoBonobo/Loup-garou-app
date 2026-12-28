@@ -660,7 +660,11 @@ function resetGameState(keepPlayers) {
   // Lumières : retour en scène lobby
   lights.reset();
   if (keepPlayers) {
-    state.playerRegistry = Object.fromEntries(state.players.map(p => [p.name.toLowerCase(), entreeRegistre(p)]));
+    const avant = state.playerRegistry;
+    state.playerRegistry = Object.fromEntries(state.players.map(p => {
+      const cle = p.name.toLowerCase();
+      return [cle, { ...entreeRegistre(p), telephone: avant[cle] && avant[cle].telephone }];
+    }));
   } else {
     state.players = [];
     state.playerRegistry = {};

@@ -11,9 +11,11 @@ body { background:rgb(var(--n0)); color:rgb(var(--n8)); font-size:14px; max-widt
 
 /* Barre du haut toujours visible, même par-dessus les cartes plein écran (étape suivante, aube,
    évènement) : Pause et « 🏠 Salon » restent à portée de doigt */
-#mjHeader { display:flex; align-items:center; justify-content:space-between; padding:10px 0 12px; border-bottom:1px solid rgb(var(--n2)); margin-bottom:10px; position:sticky; top:0; z-index:9999; background:rgb(var(--n0)); }
+#mjHeader { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; padding:10px 0 12px; border-bottom:1px solid rgb(var(--n2)); margin-bottom:10px; position:sticky; top:0; z-index:9999; background:rgb(var(--n0)); }
 #mjHeader h1 { font-size:18px; font-weight:700; color:rgb(var(--n8)); }
-#connRow { display:flex; align-items:center; gap:8px; font-size:12px; color:rgb(var(--n5)); }
+/* Wi-Fi du jeu : la ligne rouge reste dans l'en-tête, toujours en vue */
+#mjWifi { display:none; flex-basis:100%; margin-top:8px; padding:8px 12px; border-radius:8px; border:1px solid rgb(var(--sang-vif)); background:rgb(var(--sang-fond)); color:rgb(var(--sang-clair)); font-size:14px; font-weight:bold; text-align:center; }
+#connRow { flex:1 1 0; min-width:0; justify-content:flex-end; display:flex; align-items:center; gap:8px; font-size:12px; color:rgb(var(--n5)); }
 #mjConnDot { font-size:14px; }
 #mjPhaseDisplay { font-size:13px; color:rgb(var(--n6)); }
 

@@ -40,6 +40,7 @@
     <button id="qrBtn" onclick="showQRFullscreen()" title="Montrer le QR code à un joueur" aria-label="Montrer le QR code" style="display:none;background:rgb(var(--n2));border:1px solid rgb(var(--n4));color:rgb(var(--n8));padding:3px 8px;border-radius:4px;cursor:pointer;line-height:0;"><svg width="16" height="16" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M1 1h6v6H1zM2.5 2.5v3h3v-3zM9 1h6v6H9zM10.5 2.5v3h3v-3zM1 9h6v6H1zM2.5 10.5v3h3v-3z"/><path d="M9 9h2v2H9zM13 9h2v2h-2zM11 11h2v2h-2zM9 13h2v2H9zM13 13h2v2h-2z"/></svg></button>
     <button onclick="toggleMJFullscreen()" title="Plein écran (F11)" style="background:rgb(var(--n2));border:1px solid rgb(var(--n4));color:rgb(var(--n6));font-size:11px;padding:3px 8px;border-radius:4px;cursor:pointer;">🖥️</button>
   </div>
+  <div id="mjWifi"></div>
 </div>
 
 <!-- Prochaine action du MJ : un seul gros bouton, toujours en haut (2026-10-26) -->
@@ -2250,12 +2251,13 @@ function refreshDayStateBanner() {
 }
 
 // ===== RENDER =====
-// État des téléphones (serveur, évènement connexionsMJ) : id → "ok" | "veille" | "perdu"
+// État des téléphones (serveur, évènement connexionsMJ) : id → "ok" | "veille" | "perdu" | "horsWifi"
 let etatsConnexion = {};
 const PASTILLES = {
   ok:     { icone: "🟢", aide: "Connecté" },
   veille: { icone: "🟠", aide: "Écran éteint ou application quittée" },
-  perdu:  { icone: "🔴", aide: "Déconnecté — il revient en rouvrant la page avec son prénom" }
+  perdu:  { icone: "🔴", aide: "Déconnecté — il revient en rouvrant la page avec son prénom" },
+  horsWifi: { icone: "🔴", aide: "Plus sur le Wi-Fi « La nuit du village »" }
 };
 function pastilleConnexion(p) {
   const etat = p.isBot ? null : PASTILLES[etatsConnexion[p.id]];
@@ -2268,7 +2270,7 @@ function renderResumeConnexions(){
   const humains = players.filter(p => !p.isBot && etatsConnexion[p.id]);
   if (!humains.length || !Object.keys(roles).length) { el.innerHTML = ""; return; }
   const ok = humains.filter(p => etatsConnexion[p.id] === "ok").length;
-  const perdus = humains.filter(p => etatsConnexion[p.id] === "perdu").length;
+  const perdus = humains.filter(p => ["perdu", "horsWifi"].includes(etatsConnexion[p.id])).length;
   const veilles = humains.filter(p => etatsConnexion[p.id] === "veille").length;
   let html = `<span style="color:rgb(var(--vert-base));">📶 ${ok}/${humains.length}</span>`;
   if (perdus)  html += ` <span style="color:rgb(var(--sang-vif));">· 🔴 ${perdus} déconnecté${perdus > 1 ? "s" : ""}</span>`;
@@ -2276,13 +2278,32 @@ function renderResumeConnexions(){
   el.innerHTML = html;
 }
 socket.on("connexionsMJ", etats => {
-  etatsConnexion = etats || {}; renderPlayers(); renderRoles();
+  etatsConnexion = etats || {}; renderPlayers(); renderRoles(); afficherWifi();
   if (_mjQuete && _mjQuete.restantMs === null) afficherQueteMJ(_mjQuete);   // ses pastilles, hors décompte
 });
 socket.on("joueurPerdu",  d => showAlert(`📵 ${d.name} a perdu la connexion — qu'il rouvre la page du jeu : il retrouvera sa place avec son prénom.`, "warn"));
 socket.on("joueurRevenu", d => showAlert(`✅ ${d.name} est de retour.`, "success"));
 // Prénom inconnu en pleine partie : son téléphone l'a mis en attente de la partie suivante
 socket.on("retardataire", d => showAlert(`⏳ ${d.name} attend la partie suivante (arrivée en cours de partie).`, "info"));
+
+// ===== WI-FI DU JEU : la ligne rouge sous l'en-tête (Alexandre, 2026-12-28) =====
+// La tablette d'abord : sans elle, les téléphones ne peuvent pas venir, inutile de les nommer.
+// Les morts ne retardent rien : leur pastille suffit.
+function afficherWifi() {
+  const el = document.getElementById("mjWifi");
+  const partis = players.filter(p => etatsConnexion[p.id] === "horsWifi" && !deadIds.includes(p.id)).map(p => p.name);
+  el.textContent = _horsWifi ? "🔴 La tablette n'est pas sur le Wi-Fi « La nuit du village »"
+    : partis.length ? `🔴 Plus sur le Wi-Fi : ${partis.join(", ")}` : "";
+  el.style.display = el.textContent ? "block" : "none";
+}
+// Le Wi-Fi de la tablette a changé : l'adresse des joueurs aussi, le QR code affiché suit
+socket.on("reseauMJ", r => {
+  _horsWifi = r.horsWifi;
+  const change = r.url !== _gameJoinUrl;
+  _gameJoinUrl = r.url;
+  if (change && document.getElementById("qrFullscreen").style.display === "flex") showQRFullscreen();
+  afficherWifi();
+});
 
 function renderRoles(){
   const div=document.getElementById("roles");
@@ -2339,7 +2360,7 @@ function updateMJDeathLog(log){
 }
 
 // ===== QR CODE =====
-let _gameJoinUrl = "";
+let _gameJoinUrl = "", _horsWifi = false;
 (async function initQR(){
   try{
     const res=await fetch("/api/ip"); const data=await res.json();

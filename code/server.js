@@ -26,7 +26,7 @@ const http = require("http").createServer(app);
 // un onglet que le navigateur met en veille, ne répond plus pendant un moment. Avec les
 // valeurs par défaut (25 s + 20 s), ces joueurs étaient déclarés partis très vite ; on
 // laisse 25 s + 60 s pour qu'un verrouillage bref passe sans déconnexion visible.
-const io   = require("socket.io")(http, { pingInterval: 25000, pingTimeout: 60000 });
+const io   = require("socket.io")(http, { pingInterval: 5000, pingTimeout: 60000 });
 
 // Modules métier
 const S         = require("./state");
@@ -43,7 +43,7 @@ const log       = require("./logger");
 const snapshot  = require("./snapshot");
 const lights    = require("./lights");
 const soiree    = require("./soiree");
-const { adresseDuJeu } = require("./reseau");
+const { adresseDuJeu, horsDuWifiDuJeu } = require("./reseau");
 
 // Injecte io dans l'état partagé (les modules utilisent state.io)
 state.io = io;
@@ -119,8 +119,8 @@ const ALLOWED_DURING_PAUSE = new Set([
 
 // ===== ÉTAT DES TÉLÉPHONES (pastilles de l'écran MJ) =====
 // Pour chaque joueur humain : "ok" (connecté, page du jeu à l'écran), "veille" (écran
-// éteint ou application quittée : la page n'est plus au premier plan) ou "perdu"
-// (connexion coupée). Une coupure n'est signalée par une alerte qu'au bout de
+// éteint ou application quittée : la page n'est plus au premier plan), "perdu"
+// (connexion coupée) ou "horsWifi" (voir surveillerWifi). Une coupure n'est signalée par une alerte qu'au bout de
 // DELAI_ALERTE_DECONNEXION_MS : un rechargement de page ne dérange pas le MJ.
 const DELAI_ALERTE_DECONNEXION_MS = 5000;
 const alertesDeconnexion = {};   // prénom en minuscules → minuteur de l'alerte (ou du retrait du salon)
@@ -131,21 +131,65 @@ function etatConnexions() {
   const etats = {};
   state.players.forEach(p => {
     if (p.isBot) return;
-    etats[p.id] = p.connecte === false ? "perdu" : p.ecranVisible === false ? "veille" : "ok";
+    etats[p.id] = p.horsWifi ? "horsWifi" : p.connecte === false ? "perdu" : p.ecranVisible === false ? "veille" : "ok";
   });
   return etats;
 }
 function envoyerConnexionsMJ() { versMJ("connexionsMJ", etatConnexions()); }
 
-// Le joueur retrouve sa place (liste des joueurs, registre des prénoms) sous sa nouvelle connexion
+// ===== WI-FI DU JEU (Alexandre, 2026-12-28) =====
+// La tablette : prévenue dès que l'appareil du jeu n'est plus sur « La nuit du village » (reseau.js),
+// et de l'adresse du moment, pour le QR code.
+// Les téléphones : une page fermée, un écran éteint ou une autre application se signalent d'abord
+// (« visibilite »). Un téléphone coupé ou muet alors que sa page était à l'écran a donc, presque
+// toujours, quitté le Wi-Fi (passé en 4G, trop loin). Chacun répond à un signal toutes les 5 s.
+const SILENCE_MS = parseInt(process.env.SILENCE_MS) || 15000;
+const estMuet = s => !!s && Date.now() - s.data.vuA > SILENCE_MS;
+const etatReseau = () => ({ horsWifi: horsDuWifiDuJeu(), url: `http://${adresseDuJeu()}:${PORT}` });
+let dernierReseau = etatReseau(), dernierTour = Date.now();
+function surveillerWifi() {
+  // Le jeu lui-même s'est figé un moment (tablette en veille) : le silence ne vient pas des téléphones
+  const fige = Date.now() - dernierTour > 6000;
+  dernierTour = Date.now();
+  if (fige) io.sockets.sockets.forEach(s => { s.data.vuA = Date.now(); });
+  const r = etatReseau();
+  if (r.horsWifi !== dernierReseau.horsWifi || r.url !== dernierReseau.url) {
+    log.warn("réseau du jeu", r.horsWifi ? "HORS du Wi-Fi du jeu" : "sur le Wi-Fi du jeu", r.url);
+    dernierReseau = r;
+    versMJ("reseauMJ", r);
+  }
+  let change = false;
+  state.players.forEach(p => {
+    if (p.isBot) return;
+    const hors = p.ecranVisible !== false && (p.connecte === false
+      ? !!p.coupeA && Date.now() - p.coupeA > DELAI_ALERTE_DECONNEXION_MS
+      : estMuet(io.sockets.sockets.get(p.id)));
+    if (hors === !!p.horsWifi) return;
+    p.horsWifi = hors;
+    change = true;
+    if (hors) log.info("téléphone hors du Wi-Fi", p.name);
+  });
+  if (change) envoyerConnexionsMJ();
+}
+setInterval(surveillerWifi, 2000).unref();
+
 // Prénom saisi par un joueur : 20 caractères au plus, sans les caractères du HTML
 function nettoyerPrenom(nom) {
   return typeof nom === "string" ? nom.trim().slice(0, 20).replace(/[<>"'&]/g, '') : "";
 }
 
-function reprendrePlace(entree, p, id) {
-  if (p) { p.id = id; p.connecte = true; p.ecranVisible = true; }
+// Le joueur retrouve sa place (liste des joueurs, registre des prénoms) sous sa nouvelle connexion.
+// Son ancienne page, si elle est encore ouverte (QR code rescanné : un deuxième onglet), est
+// débranchée : ses boutons ne marchaient plus. Regardée de nouveau, elle reprend la place.
+function reprendrePlace(entree, p, id, telephone) {
+  const ancienne = p && p.id !== id ? io.sockets.sockets.get(p.id) : null;
+  if (p) {
+    if (p.connecte === false && p.coupeA) log.info("joueur de retour", p.name, "après=" + Math.round((Date.now() - p.coupeA) / 1000) + "s");
+    Object.assign(p, { id, connecte: true, ecranVisible: true, horsWifi: false, coupeA: null });
+  }
   entree.id = entree.oldId = id;
+  if (telephone) entree.telephone = telephone;
+  if (ancienne) ancienne.disconnect(true);
 }
 
 // Un joueur quitte le salon (retiré par le MJ, robot retiré, téléphone parti avant la partie)
@@ -158,6 +202,9 @@ function retirerDuSalon(p) {
 
 io.on("connection", socket => {
   log.debug('connexion', socket.id);
+  // Dernier signe de vie de ce téléphone (surveillerWifi)
+  socket.data.vuA = Date.now();
+  socket.conn.on("heartbeat", () => { socket.data.vuA = Date.now(); });
   // Pendant la pause, seuls les évènements de la liste passent (les autres sont ignorés)
   socket.use((packet, next) => {
     const eventName = packet[0];
@@ -180,6 +227,7 @@ io.on("connection", socket => {
     state.mjSocketId = socket.id;
     socket.emit("rolesMJ", { roles: state.roles, players: state.players });
     socket.emit("connexionsMJ", etatConnexions());
+    socket.emit("reseauMJ", etatReseau());
     socket.emit("soireeMJ", soiree.resume());
     // Le curseur 💡 : seulement si les lumières sont branchées, à la valeur du moment
     const lum = lights.status();
@@ -239,7 +287,7 @@ io.on("connection", socket => {
     state.pendingRestore = null;
     // Après un redémarrage, aucun téléphone n'est encore revenu : pastilles rouges
     // jusqu'à ce que chacun se reconnecte avec son prénom.
-    state.players.forEach(p => { if (!p.isBot) p.connecte = false; });
+    state.players.forEach(p => { if (!p.isBot) Object.assign(p, { connecte: false, coupeA: Date.now(), horsWifi: false }); });
     envoyerConnexionsMJ();
     // Diffuse l'état à tout le monde et invite les joueurs à se reconnecter par leur prénom
     io.emit("gameRestored", {
@@ -275,9 +323,17 @@ io.on("connection", socket => {
     const trimmed = nettoyerPrenom(name);
     const key = trimmed.toLowerCase();
     if (!trimmed) return;
-    // Page rouverte (QR code rescanné) : le téléphone propose le dernier prénom saisi sur lui. Il
-    // ne sert qu'à reprendre sa place dans une partie en cours ; au salon, « Rejoindre » reste.
-    if (options && options.reprise && state.phase === "lobby") return;
+    // Numéro du téléphone, tiré au hasard par sa page : il reconnaît le même téléphone
+    const telephone = options && typeof options.telephone === "string" ? options.telephone.slice(0, 40) : "";
+    const inscrit = state.playerRegistry[key];
+    const memeTelephone = !!telephone && !!inscrit && inscrit.telephone === telephone;
+    // Page rouverte (QR code rescanné) : le téléphone propose le dernier prénom saisi sur lui, pour
+    // reprendre sa place. Au salon, seulement si c'est bien la sienne et que son ancienne page est
+    // coupée ; sinon « Rejoindre » reste (plusieurs onglets d'un même ordinateur, pour un essai).
+    if (options && options.reprise && state.phase === "lobby") {
+      const p = memeTelephone && state.players.find(x => x.name.toLowerCase() === key);
+      if (!p || (p.connecte !== false && !estMuet(io.sockets.sockets.get(p.id)))) return;
+    }
 
     // En partie : le joueur reprend sa place sous sa nouvelle connexion (page rechargée,
     // téléphone sorti de veille, autre téléphone)
@@ -287,7 +343,7 @@ io.on("connection", socket => {
       const p = state.players.find(x => x.name.toLowerCase() === key);
       // Le joueur était-il signalé comme déconnecté ? (pour prévenir le MJ de son retour)
       const etaitPerdu = !!p && p.connecte === false;
-      reprendrePlace(entree, p, socket.id);
+      reprendrePlace(entree, p, socket.id, telephone);
       if (alertesDeconnexion[key]) { clearTimeout(alertesDeconnexion[key]); delete alertesDeconnexion[key]; }
       if (oldId && oldId !== socket.id) remplacerIdentifiant(oldId, socket.id, entree.role);
       io.emit("players", state.players);
@@ -325,14 +381,18 @@ io.on("connection", socket => {
     }
     if (state.playerRegistry[key]) {
       const existing = state.players.find(p => p.name.toLowerCase() === key);
-      // Prénom déjà pris par un téléphone encore connecté
-      if (existing && existing.id !== socket.id && io.sockets.sockets.get(existing.id)) {
+      // Prénom déjà pris par un autre téléphone, encore connecté. Le même téléphone reprend sa place :
+      // coupé du Wi-Fi, il passait pour connecté pendant plus d'une minute et se voyait refuser son
+      // propre prénom (deuxième soirée : cinq joueurs réinscrits sous un autre).
+      const autre = existing && existing.id !== socket.id ? io.sockets.sockets.get(existing.id) : null;
+      if (autre && !memeTelephone && !estMuet(autre)) {
+        log.info("prénom refusé, déjà pris", trimmed);
         socket.emit("registerError", "Ce prénom est déjà pris.");
         return;
       }
       // Reconnexion au salon : le nouveau socket apprend qu'il est reconnu
       if (existing) {
-        reprendrePlace(state.playerRegistry[key], existing, socket.id);
+        reprendrePlace(state.playerRegistry[key], existing, socket.id, telephone);
         if (alertesDeconnexion[key]) { clearTimeout(alertesDeconnexion[key]); delete alertesDeconnexion[key]; }
         io.emit("players", state.players);
         envoyerConnexionsMJ();
@@ -344,14 +404,15 @@ io.on("connection", socket => {
     }
     const joueur = { id: socket.id, name: trimmed, photo: null, connecte: true, ecranVisible: true };
     state.players.push(joueur);
-    state.playerRegistry[key] = entreeRegistre(joueur);
+    state.playerRegistry[key] = { ...entreeRegistre(joueur), telephone };
     log.info('joueur inscrit', trimmed, 'total=' + state.players.length);
     io.emit("players", state.players);
     envoyerConnexionsMJ();
   });
 
   // La page du jeu passe au second plan (écran éteint, autre application) ou revient
-  socket.on("visibilite", visible => {
+  socket.on("visibilite", (visible, repondre) => {
+    if (typeof repondre === "function") repondre();
     const p = state.players.find(x => x.id === socket.id);
     if (!p || p.isBot) return;
     const v = !!visible;
@@ -545,17 +606,18 @@ io.on("connection", socket => {
   socket.on("fullReset",  () => phases.handleReset(socket, false));
 
   // ===== DÉCONNEXION =====
-  socket.on("disconnect", () => {
+  socket.on("disconnect", raison => {
     state.voteRateLimit.delete(socket.id);
     const p = state.players.find(x => x.id === socket.id);
     if (p) {
-      log.info('joueur déconnecté', p.name, 'phase=' + state.phase);
+      log.info('joueur déconnecté', p.name, 'phase=' + state.phase, 'écran=' + (p.ecranVisible === false ? "éteint" : "allumé"), 'raison=' + raison);
       const key = p.name.toLowerCase();
       // Le joueur garde sa place, pastille rouge chez le MJ. En partie : alerte si la coupure dure
       // (un rechargement de page revient avant). Au salon : il en sort s'il n'est pas revenu à temps
       // (lancée entre-temps, la partie lui donne un rôle, qu'il retrouve à son retour).
       if (state.playerRegistry[key]) state.playerRegistry[key].oldId = socket.id;
       p.connecte = false;
+      p.coupeA = Date.now();
       envoyerConnexionsMJ();
       if (alertesDeconnexion[key]) clearTimeout(alertesDeconnexion[key]);
       const auSalon = state.phase === "lobby";
@@ -564,7 +626,8 @@ io.on("connection", socket => {
         const q = state.players.find(x => x.name.toLowerCase() === key);
         if (!q || q.connecte !== false) return;
         if (auSalon && state.phase === "lobby") retirerDuSalon(q);
-        if (!auSalon && state.phase !== "lobby") versMJ("joueurPerdu", { name: q.name });
+        // Page à l'écran au moment de la coupure : le bandeau du Wi-Fi le nomme déjà
+        if (!auSalon && state.phase !== "lobby" && q.ecranVisible === false) versMJ("joueurPerdu", { name: q.name });
       }, auSalon ? DELAI_RETRAIT_SALON_MS : DELAI_ALERTE_DECONNEXION_MS);
     }
     if (state.mjSocketId === socket.id) { log.warn('MJ déconnecté'); state.mjSocketId = null; }

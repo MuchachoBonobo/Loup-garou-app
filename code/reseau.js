@@ -47,15 +47,31 @@ function choisirAdresse(interfaces, reglee) {
   return { adresse: meilleure ? meilleure.adresse : "127.0.0.1", avertissement };
 }
 
+// L'appareil du jeu est-il sur le Wi-Fi « La nuit du village », celui d'ADRESSE_DU_JEU (même début
+// d'adresse, 192.168.8.x) ? Rend null quand on ne peut pas le savoir (adresse non réglée ou illisible).
+function surLeWifiDuJeu(interfaces, reglee) {
+  if (!interfaces || !reglee) return null;
+  const debut = a => a.split(".").slice(0, 3).join(".");
+  return Object.values(interfaces).some(liste => (liste || []).some(i => i.family === "IPv4" && !i.internal && debut(i.address) === debut(reglee)));
+}
+
+function lireReseau() {
+  let interfaces = null;
+  try { interfaces = os.networkInterfaces(); } catch { /* Android : accès refusé */ }
+  return [interfaces, (process.env.ADRESSE_DU_JEU || "").trim() || null];
+}
+
 // L'adresse du jeu, recalculée à chaque appel (l'ordinateur peut changer de Wi-Fi après le
 // lancement) ; chaque avertissement n'est écrit qu'une fois au journal
 const dejaDit = new Set();
 function adresseDuJeu() {
-  let interfaces = null;
-  try { interfaces = os.networkInterfaces(); } catch { /* Android : accès refusé */ }
-  const { adresse, avertissement } = choisirAdresse(interfaces, (process.env.ADRESSE_DU_JEU || "").trim() || null);
+  const { adresse, avertissement } = choisirAdresse(...lireReseau());
   if (avertissement && !dejaDit.has(avertissement)) { dejaDit.add(avertissement); log.warn("adresse du jeu", avertissement); }
   return adresse;
 }
 
-module.exports = { adresseDuJeu, choisirAdresse };
+// Le jeu a démarré ou est passé sur un autre Wi-Fi (deuxième soirée : celui du lieu, resté branché
+// après une mise à jour) : aucun téléphone du Wi-Fi du jeu ne peut l'atteindre
+function horsDuWifiDuJeu() { return surLeWifiDuJeu(...lireReseau()) === false; }
+
+module.exports = { adresseDuJeu, choisirAdresse, surLeWifiDuJeu, horsDuWifiDuJeu };

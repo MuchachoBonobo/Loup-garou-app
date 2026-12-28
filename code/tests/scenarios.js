@@ -446,8 +446,10 @@ const s11 = () => scenario("S11", "Pastilles de connexion chez le MJ", async all
   a.s.emit("visibilite", true); await sleep(300);
   check("S11-écran rallumé → 🟢", etats[a.s.id] === "ok", JSON.stringify(etats));
 
-  // Coupure qui dure : pastille rouge tout de suite, alerte au bout de 5 s
+  // Coupure qui dure, page fermée : pastille rouge tout de suite, alerte au bout de 5 s (coupure
+  // page à l'écran : c'est le Wi-Fi, voir tests/wifi.js)
   const ancienA = a.s.id;
+  a.s.emit("visibilite", false); await sleep(200);
   a.s.disconnect(); await sleep(600);
   check("S11-coupure → 🔴 immédiatement", etats[ancienA] === "perdu", JSON.stringify(etats));
   check("S11-pas d'alerte avant 5 s", perdus.length === 0, JSON.stringify(perdus));

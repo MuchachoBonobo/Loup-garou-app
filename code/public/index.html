@@ -47,7 +47,7 @@
 <div id="offlineBanner">
   <div class="ob-emoji">📡</div>
   <div class="ob-title">Connexion perdue…</div>
-  <div class="ob-sub">Reconnexion automatique en cours.<br>Garde cette page ouverte.</div>
+  <div class="ob-sub">Vérifie que tu es sur le Wi-Fi<br><strong>« La nuit du village »</strong><br>et garde cette page ouverte.</div>
 </div>
 
 <!-- Overlay pause -->
@@ -321,7 +321,8 @@
 <script src="/js/revelation.js"></script>
 <script src="/js/quete.js"></script>
 <script>
-const socket = io();
+// Serveur tout proche : un essai de connexion sans réponse au bout de 5 s est abandonné (20 s par défaut)
+const socket = io({ timeout: 5000, reconnectionDelayMax: 2000 });
 
 // ===== IDENTITÉ DU JOUEUR, PROPRE À CET ONGLET =====
 // Le prénom et la photo servent à se reconnecter après une coupure (écran verrouillé,
@@ -335,6 +336,28 @@ function ecrireIdentite(cle, valeur) {
   try { sessionStorage.setItem(cle, valeur); } catch (_) {}
   try { localStorage.setItem(cle, valeur); } catch (_) {}
 }
+
+// Numéro de ce téléphone, tiré au hasard une fois pour toutes : le serveur lui rend son prénom et sa
+// place même si son ancienne page passe encore pour connectée
+function numeroDuTelephone() {
+  try {
+    let n = localStorage.getItem("lgTelephone");
+    if (!n) { n = Date.now().toString(36) + Math.random().toString(36).slice(2); localStorage.setItem("lgTelephone", n); }
+    return n;
+  } catch (_) { return ""; }
+}
+function sInscrire(prenom, reprise) { socket.emit("register", prenom, { telephone: numeroDuTelephone(), reprise: !!reprise }); }
+
+// ===== WI-FI QUITTÉ SANS PRÉVENIR =====
+// Un téléphone passé en 4G, ou dont le Wi-Fi s'est endormi, garde une connexion morte sans le savoir
+// pendant plus d'une minute : il restait sur l'écran du débat pendant que les autres votaient (deuxième
+// soirée). Sans signal du serveur depuis 11 s (il en envoie un toutes les 5 s), la page la rouvre.
+let _dernierSignal = Date.now();
+socket.io.on("ping", () => { _dernierSignal = Date.now(); });
+socket.on("connect", () => { _dernierSignal = Date.now(); });
+setInterval(() => {
+  if (socket.connected && document.visibilityState === "visible" && Date.now() - _dernierSignal > 11000) socket.io.engine.close();
+}, 1000);
 
 // ===== BOUTON RETOUR DU TÉLÉPHONE =====
 // Deuxième soirée : revenus de l'appareil photo, des joueurs touchaient « retour » et quittaient la
@@ -622,17 +645,17 @@ socket.on("connect", () => {
   // Reconnexion, ou page rechargée (bouton ⟳ ou navigateur) : le prénom de cet onglet suffit
   // à retrouver sa place, sans retaper « Rejoindre ».
   if (lireIdentite("lgName")) {
-    socket.emit("register", lireIdentite("lgName"));
+    sInscrire(lireIdentite("lgName"));
     if (!_wasConnected) apresRejoindre();
     // Plein écran redemandé au prochain toucher (les navigateurs exigent un geste)
     _pleinEcranADemander = true;
   } else {
     // Page rouverte depuis le QR code (deuxième soirée : sans cela, en pleine partie, le joueur
     // voyait la nuit sans son rôle, le champ « Rejoindre » caché dessous) : le dernier prénom
-    // saisi sur ce téléphone reprend sa place ; le serveur l'ignore au salon.
+    // saisi sur ce téléphone reprend sa place, s'il en a une.
     let dernier = "";
     try { dernier = localStorage.getItem("lgName") || ""; } catch (_) {}
-    if (dernier) socket.emit("register", dernier, { reprise: true });
+    if (dernier) sInscrire(dernier, true);
   }
   _wasConnected = true;
 });
@@ -640,15 +663,19 @@ socket.on("connect", () => {
 socket.on("gameRestored", () => {
   const savedName = lireIdentite("lgName");
   if (savedName) {
-    setTimeout(() => socket.emit("register", savedName), 300);
+    setTimeout(() => sInscrire(savedName), 300);
   }
 });
 // Retour sur l'onglet ou déverrouillage du téléphone : on se reconnecte tout de
 // suite au lieu d'attendre le prochain essai automatique (jusqu'à 5 s).
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState === "visible" && !socket.connected) socket.connect();
+  if (!socket.connected) return;
   // Pastille de l'écran MJ : 🟠 tant que la page du jeu n'est plus au premier plan
-  if (socket.connected) socket.emit("visibilite", document.visibilityState === "visible");
+  if (document.visibilityState !== "visible") { socket.emit("visibilite", false); return; }
+  // De retour : le serveur doit répondre, sinon la connexion est morte pendant la veille et on la rouvre
+  _dernierSignal = Date.now();
+  socket.timeout(2500).emit("visibilite", true, sansReponse => { if (sansReponse && socket.connected) socket.io.engine.close(); });
 });
 window.addEventListener("pageshow", () => { if (!socket.connected) socket.connect(); });
 socket.on("disconnect", () => {
@@ -1117,7 +1144,7 @@ function join() {
   // Nom gardé pour la reconnexion automatique
   ecrireIdentite("lgName", name);
   entrerPleinEcran();
-  socket.emit("register", name);
+  sInscrire(name);
   apresRejoindre();
 }
 // Salon : la saisie du prénom (champ + « Rejoindre ») ou, une fois inscrit, la section photo,
@@ -1243,6 +1270,9 @@ socket.on("reconnected", state => {
   document.getElementById("lobby").style.display = state.phase === "lobby" ? "" : "none";
   players=state.players||[]; deadPlayers=state.deadPlayers||[];
   phase=state.phase; mayor=state.mayor; lovers=state.lovers||[];
+  // Carte qui attendait la phase suivante, passée pendant la coupure : celle du maire élu restait
+  // par-dessus toute la journée, vote compris
+  libererCartesRetenues();
   mayorCounts=state.mayorCounts||{}; dayCounts=state.dayCounts||{};
   role=state.role; wolves=state.wolves||[]; soeurs=state.soeurs||[];
   iAmDead=deadPlayers.includes(socket.id);
