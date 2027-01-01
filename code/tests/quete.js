@@ -41,7 +41,7 @@ const TOUS_LES_MOTS = FAMILLES.flat();
   check("un loup ne mime pas toujours le premier (8 joueurs : une fois sur deux)", Math.abs(mimes[8] - 0.5) < 0.08, mimes[8]);
   Object.assign(state, { players: [], roles: {} });
 
-  const env = { QUETE_MIME_MS: "900", QUETE_CHOIX_MS: "2500", QUETE_RECOMPENSE_MS: "4000", QUETE_RECOMPENSES: "protection,enquete,enquete,enquete,enquete,regard" };
+  const env = { QUETE_LECTURE_MS: "900", QUETE_MIME_MS: "900", QUETE_CHOIX_MS: "2500", QUETE_RECOMPENSE_MS: "4000", QUETE_RECOMPENSES: "protection,enquete,enquete,enquete,enquete,regard" };
   let srv = await demarrerServeur(PORT, { env });
   let { mj } = await connecterMJ(PORT);
   const noms = ["Anna", "Bruno", "Chloe", "David", "Emma", "Farid", "Gaelle", "Hugo"];
@@ -93,7 +93,7 @@ const TOUS_LES_MOTS = FAMILLES.flat();
   }
   // Une manche : on attend le choix, puis chaque observateur répond (juste, sauf `faux(nom)`)
   async function manche(faux = () => false) {
-    await etape("mime"); await sleep(150);
+    await etape("lecture"); await sleep(150);
     const mots = {};
     vueMJ.groupes.forEach(g => { mots[g.mime] = vue[g.mime] && vue[g.mime].mot; });
     const debut = { groupes: vueMJ.groupes, mots, vues: { ...vue } };
@@ -134,17 +134,17 @@ const TOUS_LES_MOTS = FAMILLES.flat();
 
   mj.emit("mjQueteSuite", "groupes"); mj.emit("mjQueteSuite", "groupes");   // double toucher
   await sleep(150);
-  check("un double toucher ne saute pas d'étape", vueMJ.etape === "mime" && vueMJ.manche === 1, vueMJ.etape);
+  check("un double toucher ne saute pas d'étape", vueMJ.etape === "lecture" && vueMJ.manche === 1, vueMJ.etape);
   const trio = vueMJ.groupes.find(g => g.noms.length === 3);
   // Un téléphone, puis la tablette, rechargés pendant qu'on mime
   const perdu = trio.noms[1];
   J[perdu].disconnect(); await sleep(100);
   J[perdu] = await connecter(PORT); suivre(J[perdu], perdu);
   const retour = attendre(J[perdu], "quete", 3000); J[perdu].emit("register", perdu);
-  check("un téléphone rechargé retrouve l'étape", ["mime", "choix"].includes((await retour).etape));
+  check("un téléphone rechargé retrouve l'étape", ["lecture", "mime", "choix"].includes((await retour).etape));
   const tablette2 = await connecterMJ(PORT);
   mj.disconnect(); mj = tablette2.mj; suivreMJ(mj); pilote(mj);
-  check("une tablette rechargée aussi", !!tablette2.etat.quete && ["mime", "choix"].includes(tablette2.etat.quete.etape), tablette2.etat.quete && tablette2.etat.quete.etape);
+  check("une tablette rechargée aussi", !!tablette2.etat.quete && ["lecture", "mime", "choix"].includes(tablette2.etat.quete.etape), tablette2.etat.quete && tablette2.etat.quete.etape);
   vueMJ = tablette2.etat.quete; joueurs = joueurs.map(x => x.name === perdu ? { ...x, id: J[perdu].id } : x);
   await etape("choix"); await sleep(150);
   // Le mot de chacun, relu dans ce que les mimes ont reçu
@@ -183,7 +183,9 @@ const TOUS_LES_MOTS = FAMILLES.flat();
   await etape("fin"); await sleep(150);
   check("la tablette sait qui est protégé", vueMJ.reponse.noms.join() === p.maire);
   check("aucun mot n'est parti vers la tablette", !versTablette.some(d => d.includes('"mot"') || d.includes('"bon"') || d.includes('"choix":')));
-  check("ni vers un observateur avant le choix", !recus.some(x => x.e === "quete" && x.d.includes('"etape":"mime"') && x.d.includes('"jeMime":false') && x.d.includes('"mot"')));
+  check("ni vers un observateur avant le choix", !recus.some(x => x.e === "quete" && x.d.includes('"jeMime":false') && x.d.includes('"mot"')));
+  const pendantLeMime = recus.filter(x => x.e === "quete" && x.d.includes('"etape":"mime"') && x.d.includes('"jeMime":true'));
+  check("celui qui mime a lu son mot avant, il ne l'a plus pendant le mime", pendantLeMime.length > 0 && !pendantLeMime.some(x => x.d.includes('"mot"')), pendantLeMime.length);
 
   console.log("\n▶ La nuit suivante, puis le premier vote");
   recap = null;

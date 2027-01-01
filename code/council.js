@@ -121,6 +121,16 @@ const COUNCIL_EVENTS = {
     regle: "VOTE MUET : aucune parole pendant le vote — ni débat, ni accusation, ni plaidoyer. 90 s pour voter en silence.",
     technical: { voteDurationMs: 90000 }
   },
+  // Le vote d'avant le 2026-12-13, devenu un évènement (Alexandre, 2027-01-01) : ce jour-là, le vote
+  // n'est pas caché, quel que soit le nombre de vivants (ni Révélation, ni Dépouillement)
+  grandJour: {
+    id: "grandJour",
+    resume: "Pendant le vote, tout le monde voit qui vote contre qui.",
+    title: "👀 Le Vote au Grand Jour",
+    narrative: "Plus de secrets sur la place du village. Aujourd'hui, chaque vote sera vu de tous, à l'instant même où il tombe.",
+    regle: "VOTE VISIBLE : pendant le vote, chacun voit sur son téléphone qui vote contre qui, et peut encore changer d'avis. Durée 40 s.",
+    technical: { forceVoteMode: 1, votesVisibles: true }
+  },
   silencedVoices: {
     id: "silencedVoices",
     resume: "Personne ne parle : on s'écrit sur les téléphones.",
@@ -269,7 +279,7 @@ function pickRandomCouncilOptions(count = 3) {
   const jouables = Object.keys(COUNCIL_EVENTS).filter(id => !COUNCIL_EVENTS[id].avecMJ || annonceMatinParMJ());
   let available = jouables.filter(id => !state.councilUsedEvents.includes(id));
   // Second cycle : tous les événements ont déjà été proposés — on repart de zéro.
-  // Possible dans les longues parties (24 évènements, 3 proposés par séance : 8 séances avant épuisement).
+  // Possible dans les longues parties (25 évènements, 3 proposés par séance : 9 séances avant épuisement).
   if (available.length === 0) {
     state.councilUsedEvents = [];
     available = jouables;

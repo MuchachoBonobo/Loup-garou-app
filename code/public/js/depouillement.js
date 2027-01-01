@@ -6,7 +6,8 @@
 //
 // creerDepouillement(conteneur, photoDe) : `photoDe(prénom)` donne la photo d'un joueur (ou rien).
 // Les évènements du serveur : debut({ total, vivants }), bulletin({ index, total, de, vers, voix, corbeau }),
-// etat({ total, vivants, ouverts }) pour un écran qui se reconnecte.
+// etat({ total, vivants, ouverts, egalite }) pour un écran qui se reconnecte, et après le dernier bulletin
+// (il reste affiché jusqu'à la carte du verdict ; à égalité, pendant que le maire tranche).
 
 /* exported creerDepouillement */
 /* global couleurDuJoueur */
@@ -16,7 +17,7 @@ const DEP_PATTE = `<svg viewBox="0 0 24 24" aria-hidden="true"><g fill="rgba(255
   <ellipse cx="14.5" cy="5.5" rx="2" ry="2.7"/><ellipse cx="18.5" cy="9.5" rx="2" ry="2.6"/></g></svg>`;
 
 function creerDepouillement(conteneur, photoDe) {
-  let total = 0, vivants = [], ouverts = [], minuterie = null;
+  let total = 0, vivants = [], ouverts = [], egalite = false, minuterie = null;
   const echapper = t => String(t == null ? "" : t).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
   const mouvementReduit = () => window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -67,6 +68,7 @@ function creerDepouillement(conteneur, photoDe) {
   function urne(reste, pleine) {
     const plis = `<div class="dep-plis">${Array.from({ length: reste }, () => `<div class="dep-mini-env">${cire()}</div>`).join("")}</div>`;
     if (pleine) return `<div class="dep-urne-pleine">${plis}</div>`;
+    if (egalite) return `<div class="dep-urne dep-egalite">⚖️ Égalité, le maire tranche</div>`;
     return `<div class="dep-urne">${reste ? `Dans l'urne ${plis}` : "L'urne est vide"}</div>`;
   }
 
@@ -113,13 +115,13 @@ function creerDepouillement(conteneur, photoDe) {
   }
 
   return {
-    debut(d) { total = d.total; vivants = d.vivants || []; ouverts = []; afficher(false); },
+    debut(d) { total = d.total; vivants = d.vivants || []; ouverts = []; egalite = false; afficher(false); },
     bulletin(b) {
       total = b.total || total;
       ouverts = ouverts.slice(0, b.index - 1).concat([b]);
       afficher(true);
     },
-    etat(d) { total = d.total; vivants = d.vivants || []; ouverts = (d.ouverts || []).slice(); afficher(false); },
+    etat(d) { total = d.total; vivants = d.vivants || []; ouverts = (d.ouverts || []).slice(); egalite = !!d.egalite; afficher(false); },
     fermer() { clearTimeout(minuterie); conteneur.innerHTML = ""; },
     ouverts: () => ouverts.length,
     total: () => total,

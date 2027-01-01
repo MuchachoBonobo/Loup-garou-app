@@ -296,9 +296,6 @@
 <div id="playersSection">
   <h3>Joueurs</h3>
   <div id="players"></div>
-  <!-- Qui vote pour qui : sous les vivants, pour que les boutons « Voter » ne bougent pas ; les morts
-       en dessous (Alexandre, 2026-11-19 : on voit les votes sans descendre sous les morts) -->
-  <div id="votesPanel" class="panneau"><div id="votesContent"></div></div>
   <div id="playersMorts"></div>
 </div>
 
@@ -807,7 +804,7 @@ socket.on("gameEnd", msg=>{
   voteActive = false;
 
   ["status","autoResolveBanner",
-   "infoPanel","tiebreakPanel","votesPanel","voteTimerBox","voteWaitBox",
+   "infoPanel","tiebreakPanel","voteTimerBox","voteWaitBox",
    "witchPanel","corbeauPanel","chasseurPanel","petiteFillePanel",
    "deadChatPanel","deadVisionPanel","playersSection",
    "dayDebateScreen","deadFullScreen","actionPendingBanner","roleRevealCover"
@@ -1373,10 +1370,10 @@ function rafraichirPanneauPetiteFille(){
   majPetiteFille();
 }
 socket.on("players", p=>{ traduireIdsApresReconnexion(p); players=p; renvoyerMaPhoto(p); majMonPrenom(); rafraichirPanneauPetiteFille(); renderInfoPanel(); scheduleRender(); });
-socket.on("mayorCountsPublic", c=>{ mayorCounts=c; renderVotesPanel(); scheduleRender(); });
+socket.on("mayorCountsPublic", c=>{ mayorCounts=c; scheduleRender(); });
 socket.on("voteMaireOuvert", ()=>{ voteMaireOuvert=true; vibrateIfDay([100, 50, 100]); updateDayDebateScreen(); scheduleRender(); });
 socket.on("mayorVoted", voterId=>{ mayorVotedSet.add(voterId); scheduleRender(); });
-socket.on("dayCountsPublic",   c=>{ dayCounts=c;   renderVotesPanel(); majVoixSurLesLignes(); updateDeadVoteView(); });
+socket.on("dayCountsPublic",   c=>{ dayCounts=c;   majVoixSurLesLignes(); updateDeadVoteView(); });
 socket.on("votesDayPublic",    d=>{
   // Vibration discrète si quelqu'un vient de voter contre moi (jour uniquement)
   const previousVoters = new Set(Object.keys(votesDayDetail||{}).filter(v => votesDayDetail[v] === socket.id));
@@ -1384,13 +1381,12 @@ socket.on("votesDayPublic",    d=>{
   if (newVoters.length > 0 && phase === "day") vibrateIfDay(80);
   votesDayDetail=d;
   if(d[socket.id] && !myDayVote) myDayVote=d[socket.id];
-  renderVotesPanel();
+  majVoixSurLesLignes();
   updateDeadVoteView();  // morts : rafraîchit la vue du vote
 });
-socket.on("corbeauVotesPublic",d=>{ corbeauVotesTarget=d.targetId; renderVotesPanel(); majVoixSurLesLignes(); updateDeadVoteView(); });
+socket.on("corbeauVotesPublic",d=>{ corbeauVotesTarget=d.targetId; majVoixSurLesLignes(); updateDeadVoteView(); });
 socket.on("wolfVotesUpdate",   v=>{
   wolfVotes=v;
-  renderVotesPanel();
   scheduleRender();
 });
 
@@ -1722,7 +1718,7 @@ socket.on("phase", p=>{
   }
   else document.getElementById("voteWaitBox").style.display="none";
 
-  renderVotesPanel(); scheduleRender();
+  scheduleRender();
   // Écrans du jour réévalués à chaque phase : débat, écran de mort, vote des morts
   updateDayDebateScreen();
   updateDeadFullScreen();
@@ -2199,7 +2195,7 @@ function montrerQuete(v) {
   const panneau = document.getElementById("quetePanel"), etape = v && v.etape;
   if (etape !== queteEtape) {
     queteSelection = []; queteVue = false;
-    if (etape === "mime" || etape === "choix" || (v && v.recompense)) vibrateIfDay([100, 50, 100]);
+    if ((etape === "lecture" && v.jeMime) || etape === "mime" || etape === "choix" || (v && v.recompense)) vibrateIfDay([100, 50, 100]);
   }
   queteEtape = etape;
   panneau.style.display = v ? "flex" : "none";
@@ -2616,7 +2612,6 @@ socket.on("voteStarted", data=>{
   if(data.existingVotes && data.mode!==5){ dayCounts=data.existingVotes; }
   // Restaure la cible corbeau immédiatement (avant corbeauVotesPublic qui arrive juste après)
   if(data.corbeauInfo){ corbeauVotesTarget=data.corbeauInfo.targetId; }
-  renderVotesPanel();
   document.getElementById("voteTimerBox").style.display="block";
   document.getElementById("timerMode").innerText=(VOTE_MODE_CARDS[data.mode]||"") + (data.secret ? " · 🤫 Vote secret" : "");
   if(voteEndsAt) startCountdown();
@@ -2655,7 +2650,6 @@ socket.on("gameReset", data => {
   document.getElementById("deadChatPanel").style.display="none";
   document.getElementById("deadVisionPanel").style.display="none";
   const tp=document.getElementById("tiebreakPanel"); tp.style.cssText="display:none;";
-  document.getElementById("votesPanel").style.display="none";
   document.getElementById("voteTimerBox").style.display="none";
   document.getElementById("voteWaitBox").style.display="none";
   document.getElementById("infoPanel").style.display="none";
@@ -2821,26 +2815,26 @@ function majVoixSurLesLignes() {
     const n = voix[s.dataset.joueur] || 0;
     s.textContent = n ? n + (s.dataset.joueur === corbeau ? " 🪶" : "") : "";
   });
+  majVotants();
 }
 
-// Sous la liste : qui vote pour qui, au vote du jour seulement. Les loups ne voient que le nombre de
-// voix sur chaque ligne (2026-11-19, Alexandre : « pas besoin de montrer qui vote pour qui ») ;
-// le MJ garde le détail en haut de sa tablette.
-function renderVotesPanel(){
-  const panel = document.getElementById("votesPanel"), content = document.getElementById("votesContent");
-  content.innerHTML = "";
-  const detail = phase === "day" && !votesCaches() ? votesDayDetail : {};
-  const list = document.createElement("div");
-  Object.entries(detail).forEach(([voterId, targetId]) => {
-    const voter = players.find(x => x.id === voterId), target = players.find(x => x.id === targetId);
-    if (!voter || !target) return;
-    const row = document.createElement("div"); row.className = "vote-detail-row";
-    const isMe = voterId === socket.id, votedForMe = targetId === socket.id, votedSelf = voterId === targetId;
-    row.innerHTML = `<span class="vdr-voter${isMe ? " is-me" : ""}">${isMe ? "👤 Toi" : voter.name}</span><span class="vdr-arrow">→</span><span class="vdr-target${votedForMe ? " voted-me" : votedSelf ? " voted-self" : ""}">${target.name}${votedForMe ? " ⚠️" : ""}</span>`;
-    list.appendChild(row);
+// Vote visible (Grand Jour, Sablier) : le visage de chaque votant sous le prénom du joueur visé (choix
+// d'Alexandre, 2027-01-01 ; avant, une liste « qui vote pour qui » en bas, hors de l'écran à 12). La
+// place des visages est prévue dès l'ouverture du vote : aucun bouton ne bouge quand un vote arrive.
+// Trop nombreux pour la ligne, ils se chevauchent. Les loups ne voient que le nombre de voix.
+const VISAGE_VOTANT = 22;
+function majVotants() {
+  const visibles = phase === "day" && currentVoteMode !== 0 && !votesCaches();
+  document.getElementById("players").classList.toggle("votes-visibles", visibles);
+  document.querySelectorAll("#players .votants").forEach(zone => {
+    const qui = visibles ? Object.keys(votesDayDetail).filter(v => votesDayDetail[v] === zone.dataset.joueur).map(v => players.find(p => p.id === v)).filter(Boolean) : [];
+    const noms = qui.map(p => p.name).join(", ");
+    if ((zone.getAttribute("aria-label") || "") === noms) return;
+    zone.setAttribute("aria-label", noms);
+    zone.innerHTML = qui.map(p => avatarJoueur(p.name, p.photo, VISAGE_VOTANT)).join("");
+    const pas = qui.length > 1 ? Math.min(VISAGE_VOTANT + 2, (zone.clientWidth - VISAGE_VOTANT) / (qui.length - 1)) : 0;
+    [...zone.children].forEach((e, i) => { if (i) e.style.marginLeft = (pas - VISAGE_VOTANT) + "px"; });
   });
-  content.appendChild(list);
-  panel.style.display = list.children.length ? "block" : "none";
 }
 
 function voteMayor(id) { if(gameIsOver) return; socket.emit("voteMayor",id); myMayorVote=id; scheduleRender(); }
@@ -2916,7 +2910,7 @@ function renderChasseurTargets(){
 }
 
 function render(){
-  // Les vivants dans #players, les morts dans #playersMorts, sous le panneau des votes
+  // Les vivants dans #players, les morts dessous, dans #playersMorts
   const div=document.getElementById("players"), divMorts=document.getElementById("playersMorts");
   div.innerHTML=""; divMorts.innerHTML="";
   iAmDead=deadPlayers.includes(socket.id);
@@ -2980,7 +2974,7 @@ function render(){
       deathInfo = ` <span style="color:rgb(var(--n6));font-size:11px;margin-left:6px;">☠️</span>`;
     }
     const row=document.createElement("div");row.className="player-row"+(isDead?" dead-row":"")+(hasActiveBtn?" actionable-row":"");
-    row.innerHTML=`${playerAvatar(p,32)}<div class="player-name${isDead?" mort":""}">${p.name}${deathInfo}${voteInfo}${noirBadge}</div><span class="voix-ligne" data-joueur="${p.id}"></span><div class="player-tags">${tags}</div><div class="player-btns">${btn}</div>`;
+    row.innerHTML=`${playerAvatar(p,32)}<div class="player-name${isDead?" mort":""}">${p.name}${deathInfo}${voteInfo}${noirBadge}<div class="votants" data-joueur="${p.id}"></div></div><span class="voix-ligne" data-joueur="${p.id}"></span><div class="player-tags">${tags}</div><div class="player-btns">${btn}</div>`;
     // Séparateur vivants/morts — utilise idx au lieu de indexOf (O(1))
     const prevP = idx > 0 ? sorted[idx-1] : null;
     if(isDead && prevP && !deadPlayers.includes(prevP.id)){

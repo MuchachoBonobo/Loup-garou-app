@@ -212,6 +212,14 @@
     "bri": 45,
     "transition": 2000
   },
+  "council.grandJour": {
+    "xy": [
+      0.38,
+      0.38
+    ],
+    "bri": 254,
+    "transition": 1500
+  },
   "council.silencedVoices": {
     "xy": [
       0.19,

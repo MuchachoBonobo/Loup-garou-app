@@ -14,6 +14,9 @@
 .quete-temps { width: 100%; max-width: 320px; height: 6px; border-radius: 3px; background: rgb(var(--n3)); overflow: hidden; }
 .quete-temps span { display: block; height: 100%; background: rgb(var(--or-vif)); }
 .quete-sec { font-size: 18px; font-weight: bold; color: rgb(var(--or-vif)); font-variant-numeric: tabular-nums; margin-top: -8px; }
+/* Celui qui mime ne voit que le temps, en grand */
+.quete-seul { width: 100%; display: flex; flex-direction: column-reverse; align-items: center; gap: 24px; }
+.quete-seul .quete-sec { font-size: 84px; line-height: 1; margin: 0; }
 /* Les six mots */
 .quete-mots { width: 100%; display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 .quete-mots button { min-height: 72px; padding: 8px; margin: 0; border-radius: 12px; border: 1px solid rgb(var(--or-base)); background: rgba(var(--or-vif), 0.08); color: rgb(var(--n8)); font-size: 18px; font-weight: bold; cursor: pointer; }

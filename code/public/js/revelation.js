@@ -7,7 +7,7 @@
 //
 // creerRevelation(conteneur, photoDe) → { afficher(donnees), fermer() }
 //   donnees (serveur, votes.etatRevelation) : { groupes: [{ cible, votants?, nb, corbeau }], absents,
-//   anonyme, egalite, dureeMs, restantMs, enPause }
+//   anonyme, egalite, maireTranche, dureeMs, restantMs, enPause }
 // Dépend de communs.js : avatarJoueur(nom, photo, taille, gris).
 /* global avatarJoueur */
 /* exported creerRevelation */
@@ -27,7 +27,7 @@ function creerRevelation(conteneur, photoDe) {
     const n = groupes.length, tCible = n <= 3 ? 56 : n <= 5 ? 48 : 40, tVoix = n <= 3 ? 36 : n <= 5 ? 32 : 28;
     let h = `<div class="rev-titre">🗳️ Les votes du village</div>`
       + `<div class="rev-chrono"><span></span></div>`;
-    if (d.egalite) h += `<div class="rev-egalite">⚖️ Égalité</div>`;
+    if (d.egalite) h += `<div class="rev-egalite">⚖️ Égalité${d.maireTranche ? ", le maire tranche" : ""}</div>`;
     h += `<div class="rev-lignes">`;
     groupes.forEach(g => {
       const visages = d.anonyme

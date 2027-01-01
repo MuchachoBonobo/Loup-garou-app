@@ -7,9 +7,11 @@
  * vote du Sablier dure 20 s et chaque prise de parole 0,4 s. C5 : « Terminer le vote » laisse 5 s pour voter.
  * Second serveur (port 3109) : Le Sort et la fin de l'annonce (C6), puis la Lune Rousse, ses loups
  * vingt fois plus fréquents (CONSEIL_RYTHME), qui attendent la fin de l'annonce et se taisent en
- * pause (C7). Troisième serveur (port 3110) : l'Abdication, dont l'écharpe attend le MJ (C8).
+ * pause (C7). Troisième serveur (port 3110) : l'Abdication, dont l'écharpe attend le MJ (C8), puis le
+ * Vote au Grand Jour, visible de tous même à 4 vivants (C9).
  *
- * Usage : node tests/conseil.js   (~3 min, lumières coupées ; lancé aussi par npm test)
+ * Usage : node tests/conseil.js   (~4 min, lumières coupées ; lancé aussi par npm test)
+ * SERVEURS=1, SERVEURS=2 ou SERVEURS=3 : un seul des trois serveurs (à lancer ensemble pour aller plus vite)
  */
 "use strict";
 const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur, ouvrirVoteMaire, validerMaire } = require("./outils");
@@ -100,8 +102,16 @@ async function annonce(mj, temoin, evenement, code) {
   return actif;
 }
 
+const choisis = (process.env.SERVEURS || "1,2,3").split(",");
 async function main() {
   console.log("═".repeat(62) + "\n🪦 Conseil des Morts — port " + PORT + "\n" + "═".repeat(62));
+  if (choisis.includes("1")) await premierServeur();
+  if (choisis.includes("2")) await secondServeur();
+  if (choisis.includes("3")) await troisiemeServeur();
+  process.exit(bilan());
+}
+
+async function premierServeur() {
   const serveur = await demarrerServeur(PORT, { env: { CONSEIL_OPTIONS: AVEC_MJ.join(","), SABLIER_MS: "20000", TOUR_PAROLE_MS: "400", DERNIERES_SECONDES_MS: "5000" } });
 
   console.log("\n▶ C1 — Mode autonome : pas d'évènement qui a besoin du MJ");
@@ -223,7 +233,9 @@ async function main() {
     await sleep(500);
   }
   await arreterServeur(serveur);
+}
 
+async function secondServeur() {
   // Second serveur : les nouveaux évènements en tête, leurs sons vingt fois plus fréquents
   PORT = 3109;
   const serveur2 = await demarrerServeur(PORT, { env: { CONSEIL_OPTIONS: "sort,luneRousse,coeur", CONSEIL_RYTHME: "0.05" } });
@@ -273,10 +285,12 @@ async function main() {
   }
 
   await arreterServeur(serveur2);
+}
 
+async function troisiemeServeur() {
   // Troisième serveur : l'Abdication en tête
   PORT = 3110;
-  const serveur3 = await demarrerServeur(PORT, { env: { CONSEIL_OPTIONS: "abdication,sort,luneRousse" } });
+  const serveur3 = await demarrerServeur(PORT, { env: { CONSEIL_OPTIONS: "abdication,grandJour,sort" } });
 
   console.log("\n▶ C8 — L'Abdication : l'écharpe attend le MJ");
   {
@@ -305,8 +319,46 @@ async function main() {
     await sleep(500);
   }
 
+  console.log("\n▶ C9 — Le Vote au Grand Jour : on voit qui vote contre qui, même à 4 vivants");
+  {
+    const all = [];
+    const { mj, matin, vivants } = await jusquAuJour2(all, "ch_", "grandJour");
+    const [a, b, c, d] = vivants;
+    check("C9-le MJ trouve le Vote au Grand Jour à annoncer", matin.evenement.id === "grandJour", matin.evenement.id);
+    await annonce(mj, a, "grandJour", "C9");
+    mj.emit("mjFinAnnonceMatin");
+    await sleep(300);
+    const voteP = attendre(a.s, "voteStarted", 5000).catch(() => null);
+    mj.emit("startVote");
+    const vote = await voteP;
+    check("C9-à 4 vivants, le vote n'est pas secret", vivants.length === 4 && !!vote && vote.secret === false, vote);
+    const vuP = attendre(b.s, "votesDayPublic", 3000, v => v[a.s.id] === c.s.id).then(() => true, () => false);
+    const vuMJP = attendre(mj, "votesDayMJ", 3000, v => v[a.s.id] === c.s.id).then(() => true, () => false);
+    a.s.emit("voteDay", c.s.id);
+    check("C9-les autres voient aussitôt contre qui il vote", await vuP);
+    check("C9-le MJ aussi", await vuMJP);
+    await sleep(1100);   // un vote par seconde et par joueur
+    const changeP = attendre(b.s, "votesDayPublic", 3000, v => v[a.s.id] === d.s.id).then(() => true, () => false);
+    a.s.emit("voteDay", d.s.id);
+    check("C9-il change d'avis, et tout le monde le voit", await changeP);
+    // Tablette rechargée en plein vote : elle retrouve les votes déjà donnés
+    const mj2 = await connecter(PORT); all.push(mj2);
+    const retrouveP = attendre(mj2, "votesDayMJ", 3000, v => v[a.s.id] === d.s.id).then(() => true, () => false);
+    mj2.emit("registerMJ");
+    check("C9-une tablette rechargée retrouve les votes", await retrouveP);
+    let enveloppes = 0;
+    ["revelationVotes", "depouillementEtat", "depouillementDebut"].forEach(e => a.s.on(e, () => enveloppes++));
+    const verdictP = attendre(a.s, "dayVoteResult", 20000).catch(() => null);
+    [b, c].forEach(v => v.s.emit("voteDay", d.s.id));
+    await sleep(300);
+    mj2.emit("lockDayVotes");
+    const verdict = await verdictP;
+    check("C9-le verdict vient tout de suite, sans bulletins à ouvrir", !!verdict && verdict.name === d.nom && enveloppes === 0, { verdict, enveloppes });
+    all.forEach(s => s.disconnect());
+    await sleep(500);
+  }
+
   await arreterServeur(serveur3);
-  process.exit(bilan());
 }
 
 main().catch(arret);

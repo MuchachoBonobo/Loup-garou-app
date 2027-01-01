@@ -263,8 +263,8 @@ io.on("connection", socket => {
       quete: quete.vueMJ(),
     });
     if (state.tiebreakPending) socket.emit("tiebreakMJ", votes.egaliteEnCours());
-    // Vote secret en cours : qui a déjà voté
-    if (state.phase === "day" && state.voteSecret && !state.depouillement) votes.publierVotesDuJour();
+    // Vote en cours : qui a déjà voté, et pour qui s'il est visible (Grand Jour, Sablier)
+    if (state.phase === "day" && !state.depouillement && (state.voteSecret || Object.keys(state.votesDay).length)) votes.publierVotesDuJour();
     // Reprise après plantage : proposée au MJ si une sauvegarde est en attente
     if (state.pendingRestore) {
       socket.emit("crashRecoveryAvailable", {

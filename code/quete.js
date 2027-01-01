@@ -16,8 +16,9 @@
 // que state.quete existe. Les joueurs y sont désignés par leur prénom (il survit aux reconnexions).
 // Non sauvegardée : après un plantage, le matin recommence et le MJ relance la quête.
 //
-// Étapes : annonce → groupes → mime → choix → echange → mime → choix → resultat → recompense → fin.
-// Le MJ fait avancer celles qui n'ont pas de minuteur (handleSuite) ; `mime` et `choix` sont
+// Étapes : annonce → groupes → lecture → mime → choix → echange → lecture → mime → choix → resultat →
+// recompense → fin. Le MJ fait avancer celles qui n'ont pas de minuteur (handleSuite) ; `lecture` (celui
+// qui va mimer lit son mot), `mime` (le mot a disparu, il ne voit que le temps) et `choix` sont
 // chronométrées ; `choix` s'arrête dès que tous les observateurs ont répondu.
 
 const { state, alivePlayers, vivantsSauf, vivantsAvecRole, playerName, fisherYates, auHasard, isMJ, versMJ, resetActivity } = require('./state');
@@ -29,11 +30,12 @@ const phases  = require('./phases');
 const log     = require('./logger');
 
 // (variables d'environnement : pour raccourcir les tests)
+const LECTURE_MS    = parseInt(process.env.QUETE_LECTURE_MS) || 8000;
 const MIME_MS       = parseInt(process.env.QUETE_MIME_MS) || 20000;
-const CHOIX_MS      = parseInt(process.env.QUETE_CHOIX_MS) || 10000;
+const CHOIX_MS      = parseInt(process.env.QUETE_CHOIX_MS) || 20000;   // 10 s jusqu'au 2027-01-01 : bien trop court
 const RECOMPENSE_MS = parseInt(process.env.QUETE_RECOMPENSE_MS) || 60000;
 const VIVANTS_MIN   = 4;   // au moins deux groupes
-const DUREES = { mime: MIME_MS, choix: CHOIX_MS, recompense: RECOMPENSE_MS };
+const DUREES = { lecture: LECTURE_MS, mime: MIME_MS, choix: CHOIX_MS, recompense: RECOMPENSE_MS };
 
 const TITRE  = "Les Messagers muets";
 const PHRASE = "Le village se méfie des oreilles indiscrètes. Plus un mot : faites-vous comprendre avec les mains.";
@@ -106,14 +108,15 @@ function finDuTemps() {
   state.queteTimeout = null;
   const q = state.quete;
   if (!q || state.phase !== "day" || state.gamePaused) return;
-  if (q.etape === "mime") allerA("choix");
+  if (q.etape === "lecture") allerA("mime");
+  else if (q.etape === "mime") allerA("choix");
   else if (q.etape === "choix") finDeManche();
   else if (q.etape === "recompense") allerA("fin");   // le maire n'a pas choisi : récompense perdue
 }
 function commencerManche(manche) {
   state.quete.manche = manche;
   state.quete.groupes.forEach(g => preparerManche(g, manche));
-  allerA("mime");
+  allerA("lecture");
 }
 function finDeManche() {
   const q = state.quete;
@@ -177,16 +180,20 @@ function handleRecompense(socket, ids) {
 // ===== CE QUE CHAQUE ÉCRAN REÇOIT =====
 const temps = q => ({ dureeMs: DUREES[q.etape] || null, restantMs: q.finA === null ? null : q.restantMs !== null ? q.restantMs : Math.max(0, q.finA - Date.now()), enPause: q.restantMs !== null });
 
-// Un téléphone : son groupe, son rôle dans la manche ; le mot ne part qu'à celui qui le mime
+// Les étapes d'une manche
+const enManche = q => ["lecture", "mime", "choix"].includes(q.etape);
+
+// Un téléphone : son groupe, son rôle dans la manche ; le mot ne part qu'à celui qui va le mimer, le
+// temps de le lire
 function vuePour(id) {
   const q = state.quete, nom = playerName(id), g = q && groupeDe(nom);
   if (!g || state.deadPlayers.includes(id)) return null;
   const vue = { etape: q.etape, partenaires: g.noms.filter(n => n !== nom), ...temps(q) };
-  if (q.etape === "mime" || q.etape === "choix") {
+  if (enManche(q)) {
     const m = mancheEnCours(g);
     vue.mime = m.mime;
     vue.jeMime = m.mime === nom;
-    if (q.etape === "mime" && vue.jeMime) vue.mot = m.bon;
+    if (q.etape === "lecture" && vue.jeMime) vue.mot = m.bon;
     if (q.etape === "choix" && !vue.jeMime) { vue.choix = m.choix; vue.reponse = m.reponses[nom] || null; }
   }
   if (q.gagnee !== null) vue.reussi = g.reussi;
@@ -199,7 +206,7 @@ function vuePour(id) {
 function vueMJ() {
   const q = state.quete;
   if (!q) return null;
-  const m = q.etape === "mime" || q.etape === "choix" ? mancheEnCours : null;
+  const m = enManche(q) ? mancheEnCours : null;
   return {
     etape: q.etape, manche: q.manche, titre: TITRE, phrase: PHRASE, ...temps(q),
     recompense: { type: q.recompense, titre: RECOMPENSES[q.recompense].titre, regle: RECOMPENSES[q.recompense].regle },

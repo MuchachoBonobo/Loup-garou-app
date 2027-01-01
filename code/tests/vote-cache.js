@@ -2,7 +2,8 @@
 // 7 joueurs (1 loup, 1 Corbeau) : le loup tue la nuit, le Corbeau marque un joueur ; le jour, à 6
 // vivants, le vote est caché (on voit seulement qui a voté, MJ compris), puis tous les votes
 // s'affichent ensemble, regroupés par accusé (les 2 voix du Corbeau en plus), avant le verdict.
-// Vérifie aussi la pause pendant la Révélation et un téléphone qui se reconnecte pendant ce temps.
+// Vérifie aussi la pause pendant la Révélation, un téléphone qui se reconnecte pendant ce temps, et que
+// la carte du verdict remplace les votes sans rien entre les deux (Alexandre, 2027-01-01).
 // Lancement : npm run test:rythme (après tests/confort-mj.js) ou node tests/vote-cache.js
 "use strict";
 const { sleep, demarrerServeur, arreterServeur, connecter, connecterMJ, attendre, attendrePhase, piloterMJ, compteur, ouvrirVoteMaire, validerMaire } = require("./outils");
@@ -10,7 +11,7 @@ const PORT = 3116;
 const { check, bilan, arret } = compteur();
 
 (async () => {
-  const srv = await demarrerServeur(PORT, { env: { REVELATION_MS: "3000" } });
+  const srv = await demarrerServeur(PORT, { env: { REVELATION_MS: "6000" } });
   const { mj } = await connecterMJ(PORT);
   piloterMJ(mj, { delai: 200, nuit: true });
   const noms = ["Anna", "Bruno", "Chloe", "David", "Emma", "Fanny", "Gaston"];
@@ -94,14 +95,18 @@ const { check, bilan, arret } = compteur();
   nouveau.emit("register", reste[1]);
   const retrouve = await retrouveP;
   check("reconnexion : la Révélation revient, figée par la pause", !!retrouve && retrouve.enPause === true && retrouve.groupes.length === g.length, retrouve && retrouve.enPause);
-  const finP = attendre(J[accuse].s, "revelationFin", 6000).then(() => Date.now(), () => null);
+  const finP = attendre(J[accuse].s, "revelationFin", 9000).then(() => Date.now(), () => null);
   const verdictP = attendre(J[accuse].s, "dayVoteResult", 20000).catch(() => null);
   const reprise = Date.now();
   mj.emit("resumeGame");
   const fin = await finP;
-  check("reprise : la Révélation finit après le temps qui restait", !!fin && fin - reprise > 300 && fin - t0 > 3000, fin && fin - reprise);
+  check("reprise : la Révélation finit après le temps qui restait", !!fin && fin - reprise > 300 && fin - t0 > 6000, fin && fin - reprise);
   const verdict = await verdictP;
   check("puis le verdict habituel : l'accusé", !!verdict && verdict.name === accuse, verdict && verdict.name);
+  await sleep(200);
+  const suite = J[accuse].recu.filter(x => x.t >= t0 && ["revelationFin", "dayVoteResult"].includes(x.e));
+  check("la carte du verdict arrive sur les votes, qui se ferment aussitôt dessous", suite.map(x => x.e).join() === "dayVoteResult,revelationFin" && suite[1].t - suite[0].t < 100, suite.map(x => x.e + "@" + (x.t - t0)));
+  check("elle tombe à la fin du temps affiché, suspense compris", !!suite[0] && Math.abs(suite[0].t - reprise - retrouve.restantMs) < 400, suite[0] && { carte: suite[0].t - reprise, restant: retrouve.restantMs });
 
   [mj, nouveau, ...noms.map(n => J[n].s)].forEach(s => s.close());
   await arreterServeur(srv, { brutal: true });

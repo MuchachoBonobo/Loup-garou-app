@@ -50,17 +50,6 @@ button:disabled { opacity:0.35; cursor:not-allowed; }
 #deadVisionPanel h3 { color:rgb(var(--sang-vif)); }
 .dead-role-row { display:flex; justify-content:space-between; align-items:center; padding:4px 6px; border-bottom:1px solid rgb(var(--sang-sombre)); font-size:13px; }
 
-/* VOTES */
-#votesPanel { display:none; background:rgb(var(--n2)); border:1px solid rgb(var(--n4)); text-align:left; }
-.vote-detail-row { display:flex; align-items:center; padding:2px 0; font-size:12px; gap:4px; border-bottom:1px solid rgb(var(--n1)); }
-.vote-detail-row:last-child { border:none; }
-.vdr-voter  { flex:1; color:rgb(var(--n5)); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.vdr-voter.is-me { color:rgb(var(--lune-clair)); font-weight:bold; }
-.vdr-arrow  { color:rgb(var(--n4)); flex-shrink:0; font-size:10px; }
-.vdr-target { flex:1; text-align:right; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:rgb(var(--n6)); }
-.vdr-target.voted-me { color:rgb(var(--sang-vif)); font-weight:bold; }
-.vdr-target.voted-self { color:rgb(var(--braise-vif)); }
-
 /* TIMER */
 #voteTimerBox { display:none; position:sticky; top:0; z-index:50; background:rgb(var(--n1)); border:1px solid rgb(var(--n5)); text-align:center; padding:8px 54px 8px 14px; }
 .timer-ligne { display:flex; align-items:center; gap:10px; }
@@ -217,6 +206,14 @@ body::after {
 .player-name { flex:1; font-size:14px; }
 .voix-ligne { font-size:15px; font-weight:bold; color:rgb(var(--or-vif)); white-space:nowrap; }
 .voix-ligne:empty { display:none; }
+/* Vote visible : les visages des votants sous le prénom (majVotants). La hauteur de la ligne leur laisse
+   la place d'avance : elle ne change pas quand ils arrivent */
+.votants { display:none; }
+.votes-visibles .votants:not(:empty) { display:flex; height:22px; margin-top:1px; overflow:hidden; }
+.votes-visibles .votants > * { border:0 !important; box-shadow:0 0 0 1px rgb(var(--n2)); }
+.votes-visibles .player-row { box-sizing:border-box; height:48px; padding-top:3px; padding-bottom:3px; }
+.votes-visibles .player-name { min-width:0; line-height:16px; }
+.votes-visibles .player-tags { min-width:0; }
 .player-name.mort { text-decoration:line-through; color:rgb(var(--n5)); }
 .player-tags { font-size:16px; letter-spacing:2px; min-width:48px; text-align:right; }
 .player-btns { display:flex; flex-wrap:wrap; gap:3px; justify-content:flex-end; }

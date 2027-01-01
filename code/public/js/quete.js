@@ -1,6 +1,6 @@
 // public/js/quete.js — LA QUÊTE DU PREMIER JOUR, Les Messagers muets (2026-12-16) : ce que montrent les
 // téléphones et la tablette du MJ. Le serveur (quete.js) envoie à chacun sa vue ; le mot ne part qu'à
-// celui qui le mime, et la tablette n'en reçoit aucun. Que l'essentiel à l'écran (Alexandre).
+// celui qui va le mimer, le temps de le lire, et la tablette n'en reçoit aucun. Que l'essentiel à l'écran (Alexandre).
 //
 // queteTelephone(conteneur, vue, outils) · queteTablette(conteneur, vue, outils) · queteArret(conteneur)
 //   outils.photoDe(nom) ; téléphone : repondre(mot), listerRecompense(zone, idBouton, recompense),
@@ -51,7 +51,9 @@ function queteTelephone(conteneur, v, o) {
   const eux = v.partenaires, plusieurs = eux.length > 1;
   let h = "";
   if (v.etape === "groupes" || v.etape === "echange") h = petit(plusieurs ? "Tes partenaires" : "Ton partenaire") + queteVisages(eux, o.photoDe);
-  else if (v.etape === "mime" && v.jeMime) h = petit("Mime ce mot à " + queteNoms(eux)) + `<div class="titre quete-mot${v.mot.length > 11 ? " long" : ""}">${queteEchap(v.mot)}</div>` + QUETE_TEMPS;
+  else if (v.etape === "lecture" && v.jeMime) h = petit("Retiens ce mot, tu vas le mimer à " + queteNoms(eux)) + `<div class="titre quete-mot${v.mot.length > 11 ? " long" : ""}">${queteEchap(v.mot)}</div>` + QUETE_TEMPS;
+  else if (v.etape === "lecture") h = avatarJoueur(v.mime, o.photoDe(v.mime), 120) + titre(v.mime + " découvre son mot") + QUETE_TEMPS;
+  else if (v.etape === "mime" && v.jeMime) h = `<div class="quete-seul">${QUETE_TEMPS}</div>`;   // que le temps (Alexandre, 2027-01-01)
   else if (v.etape === "mime") h = avatarJoueur(v.mime, o.photoDe(v.mime), 120) + titre("Regarde " + v.mime) + QUETE_TEMPS;
   else if (v.etape === "choix" && v.jeMime) h = petit(queteNoms(eux) + (plusieurs ? " choisissent…" : " choisit…")) + queteVisages(eux, o.photoDe) + QUETE_TEMPS;
   else if (v.etape === "choix") h = titre("Quel était le mot ?") + `<div class="quete-mots">${v.choix.map(m => `<button class="${m === v.reponse ? "pris" : ""}" ${v.reponse ? "disabled" : ""}>${queteEchap(m)}</button>`).join("")}</div>` + QUETE_TEMPS;
@@ -82,6 +84,7 @@ function queteTablette(conteneur, v, o) {
   let h = "";
   if (v.etape === "annonce") h = titre(v.titre) + `<div class="quete-phrase">« ${queteEchap(v.phrase)} »</div><div class="quete-petit">À gagner</div>` + gain;
   else if (v.etape === "groupes" || v.etape === "echange") h = titre(v.titre) + groupes(tous);
+  else if (v.etape === "lecture") h = titre("Ils découvrent leur mot") + groupes(g => joueur(g.mime)) + `<div class="quete-sec"></div>`;
   else if (v.etape === "mime") h = titre("Ils miment") + groupes(g => joueur(g.mime)) + `<div class="quete-sec"></div>`;
   else if (v.etape === "choix") h = titre("Ils choisissent") + groupes(g => g.noms.filter(n => n !== g.mime).map(n => joueur(n, g.repondu.includes(n) ? " ✓" : "")).join("")) + `<div class="quete-sec"></div>`;
   else if (v.etape === "resultat") h = titre(v.gagnee ? "Quête gagnée" : "Quête perdue", v.gagnee ? "quete-vert" : "quete-sang")

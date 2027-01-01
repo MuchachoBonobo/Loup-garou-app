@@ -83,6 +83,7 @@
 .dep-mini-env { position: relative; width: 42px; height: 28px; border-radius: 3px; background: rgb(var(--dep-env)); box-shadow: 0 3px 8px rgba(var(--noir),0.5); overflow: hidden; }
 .dep-mini-env::before { content: ""; position: absolute; left: 0; top: 0; width: 100%; height: 62%; clip-path: polygon(0 0, 100% 0, 50% 100%); background: rgb(var(--dep-rabat-haut)); }
 .dep-mini-env .dep-cire { inset: auto; width: 11px; height: 11px; left: 50%; top: 11px; margin-left: -5.5px; box-shadow: 0 1px 2px rgba(var(--noir),0.5); }
+.dep-urne.dep-egalite { color: rgb(var(--or-clair)); font-size: 18px; font-weight: bold; letter-spacing: 0; text-transform: none; }
 .dep-urne-pleine { flex: 1; width: 100%; display: flex; align-items: center; justify-content: center; }
 .dep-urne-pleine .dep-plis { gap: 14px; max-width: 280px; }
 .dep-urne-pleine .dep-mini-env { width: 84px; height: 56px; border-radius: 5px; }

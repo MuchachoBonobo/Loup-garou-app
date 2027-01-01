@@ -6,7 +6,7 @@
   "scripts": {
     "start": "node server.js",
     "test": "node tests/reseau.js && node tests/wifi.js && node tests/scenarios.js && node tests/conseil.js && node tests/idiot.js && node tests/election.js",
-    "test:navigateur": "node tests/navigateur.js && node tests/telephone.js && node tests/vote-telephone.js",
+    "test:navigateur": "node tests/navigateur.js && node tests/telephone.js && node tests/vote-telephone.js && node tests/verdict-ecran.js",
     "test:hue": "node outils/test-hue.js",
     "lint": "eslint .",
     "test:banc": "node outils/banc-robots.js 3111 3 1",

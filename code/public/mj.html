@@ -1344,8 +1344,7 @@ socket.on("gameEnd", msg=>{
 socket.on("mjReconnected", state=>{
   currentPhaseForBar = state.phase || "lobby";
   _mjIdiotRevele = !!state.idiotRevealed;
-  if (state.depouillement) { montrerDepouillementMJ(true); mjDep.etat(state.depouillement); majBoutonBulletin(0); }
-  else montrerDepouillementMJ(false);
+  afficherEtatDepouillementMJ(state.depouillement);
   montrerRevelationMJ(state.revelation || null);
   if (state.mayor !== undefined) mayorId = state.mayor;
   _mjAbdication = state.abdication ? { nom: state.abdication.nom, enCours: false } : null;
@@ -1950,12 +1949,21 @@ function montrerDepouillementMJ(oui) {
   } else mjDep.fermer();
   ecran.style.display = oui ? "flex" : "none";
 }
+// Bulletins déjà ouverts : tablette rechargée, ou annonce lancée (`conclu` : plus de bouton, la carte du
+// verdict vient se poser dessus)
+let _mjDepConclu = false;
+function afficherEtatDepouillementMJ(d) {
+  if (!d) return montrerDepouillementMJ(false);
+  _mjDepConclu = !!d.conclu;
+  montrerDepouillementMJ(true); mjDep.etat(d); majBoutonBulletin(0);
+}
 function majBoutonBulletin(attenteMs) {
   const b = document.getElementById("mjBulletinBouton"), n = mjDep.ouverts(), t = mjDep.total();
   b.textContent = n < t ? `✉️ Ouvrir le bulletin suivant (${n + 1}/${t})` : "⚖️ L'annonce";
   clearTimeout(_mjDepAttente);
   b.disabled = !!attenteMs;
   b.style.opacity = attenteMs ? "0.5" : "1";
+  b.style.visibility = _mjDepConclu ? "hidden" : "";   // sa place reste : rien ne bouge
   if (attenteMs) _mjDepAttente = setTimeout(() => majBoutonBulletin(0), attenteMs);
 }
 function mjBulletinSuivant() {
@@ -1964,7 +1972,8 @@ function mjBulletinSuivant() {
   socket.emit("mjBulletinSuivant");
   majBoutonBulletin(800);   // le serveur répond par le bulletin (ou la fin) ; d'ici là, pas de second appui
 }
-socket.on("depouillementDebut", d => { montrerDepouillementMJ(true); mjDep.debut(d); majBoutonBulletin(0); });
+socket.on("depouillementDebut", d => { _mjDepConclu = false; montrerDepouillementMJ(true); mjDep.debut(d); majBoutonBulletin(0); });
+socket.on("depouillementEtat", afficherEtatDepouillementMJ);
 socket.on("depouillementBulletin", b => { montrerDepouillementMJ(true); mjDep.bulletin(b); majBoutonBulletin(DEPOUILLEMENT_OUVERTURE_MS); });
 socket.on("depouillementFin", () => montrerDepouillementMJ(false));
 // La Révélation : les mêmes votes que les joueurs, au même moment (2026-12-13)

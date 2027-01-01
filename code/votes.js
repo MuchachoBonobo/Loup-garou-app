@@ -66,6 +66,8 @@ function resolveVoteWithTiebreak(counts, context, onResolved, sansVote = false) 
   state.io.emit("tiebreakNeeded", egalite);
   state.io.to(state.mayor).emit("tiebreakMayor", egalite);
   versMJ("tiebreakMJ", egalite);
+  // Les bulletins ouverts restent affichés pendant que le maire choisit
+  if (state.depouillement) { state.depouillement.egalite = true; publierDepouillement(); }
   // Mode entraînement : si le maire est un bot, il tranche automatiquement
   maybeRunBotForTiebreak();
 
@@ -200,13 +202,31 @@ function trancherEgalite(choix) {
 }
 
 // ===== VERDICT DU VOTE DU JOUR =====
-// Après un Dépouillement : la pièce part dans le noir quand le battement de cœur se tait (1,2 s), une
-// seconde et demie avant « Le village a tranché » (2,7 s)
+// Le suspense avant « Le village a tranché ». Les votes (Révélation) ou les bulletins (Dépouillement)
+// restent à l'écran jusqu'à la carte, qui les remplace aussitôt (fermerVotesAffiches) : avant le
+// 2027-01-01 ils se fermaient au début du suspense, et les téléphones retombaient sur la liste
+const SUSPENSE_MS = 2700;
+// Après un Dépouillement : la pièce part dans le noir quand le battement de cœur se tait, une seconde
+// et demie avant la carte
 const VERDICT_NOIR_MS = 1200;
 // Suspense chez le MJ : un battement de cœur avant le verdict
 function suspenseVerdict() {
   versMJ("soundPlay", "heartbeat");
   setTimeout(() => versMJ("stopHeartbeat"), 1200);
+}
+
+// La carte du verdict vient d'être envoyée : les votes ou les bulletins se ferment dessous
+function fermerVotesAffiches() {
+  if (state.revelation) {
+    clearTimeout(state.revelationTimeout); state.revelationTimeout = null;
+    state.revelation = null;
+    state.io.emit("revelationFin");
+  }
+  if (state.depouillement) {
+    clearTimeout(state.depouillementTimeout); state.depouillementTimeout = null;
+    state.depouillement = null;
+    state.io.emit("depouillementFin");
+  }
 }
 
 // Urne vidée et vote clos sur tous les écrans
@@ -241,12 +261,13 @@ function executerVerdict(cible) {
     // L'éclair rouge au coup du glas (2,88 s après le début du son), puis la lumière du vote
     lights.flash("flash.death", "death", dansLeNoir ? council.sceneDuVote() : undefined);
     state.io.emit("dayVoteResult", { id: cible, name: nom, role, narrative: buildDeathNarrative({ role, cause: "vote", name: nom }) });
+    fermerVotesAffiches();
     // Son amoureux mourra de chagrin avec lui : le MJ l'annonce dans la foulée, sur la même carte
     const partenaire = state.lovers.includes(cible) && state.lovers.find(l => l !== cible);
     if (partenaire && !state.deadPlayers.includes(partenaire)) {
       versMJ("verdictChagrinMJ", { name: playerName(partenaire), role: state.roles[partenaire] });
     }
-  }, 2700);
+  }, SUSPENSE_MS);
   setTimeout(() => {
     if (!toujoursLa()) return;
     state.verdictEnCours = null;
@@ -271,6 +292,7 @@ function handleIdiotDayVoteSurvival(victimId) {
   if (state.roles[victimId] !== "Idiot" || state.idiotRevealed) return false;
   state.idiotRevealed = true;
   state.io.emit("idiotRevealed", { id: victimId, name: playerName(victimId) });
+  fermerVotesAffiches();
   lights.flash("flash.idiot");
   viderVoteDuJour();
   if (state.phase !== "chasseur" && state.phase !== "mayorTransfer") roles.ouvrirNuit(false);
@@ -297,7 +319,8 @@ function handleAngeVictoire(victimId) {
     if (state.angeVainqueur !== victimId) return;  // partie réinitialisée entre-temps
     lights.flash("flash.ange");
     state.io.emit("angeRevele", { id: victimId, name: playerName(victimId) });
-  }, 2700);
+    fermerVotesAffiches();
+  }, SUSPENSE_MS);
   setTimeout(() => {
     if (state.angeVainqueur !== victimId || state.phase === "lobby") return;
     viderVoteDuJour();
@@ -350,7 +373,8 @@ function resolveDayVote() {
 // seulement qui a voté, MJ compris), puis tous les votes s'affichent ensemble REVELATION_MS,
 // regroupés par accusé (chaque voix = le visage du votant, les 2 du Corbeau en plumes), avant le
 // verdict habituel. Vote anonyme (mode 5 du jeu autonome) : le nombre de voix seulement, jamais qui.
-// Le Sablier garde ses votes visibles (on débat en votant) ; à 4 vivants, c'est le Dépouillement.
+// Le Sablier garde ses votes visibles (on débat en votant) ; à 4 vivants, c'est le Dépouillement. Le
+// Vote au Grand Jour (évènement) les montre en direct : ni Révélation, ni Dépouillement.
 const REVELATION_MS = parseInt(process.env.REVELATION_MS) || 10000;
 
 function lancerRevelation(corbeau) {
@@ -371,7 +395,13 @@ function lancerRevelation(corbeau) {
   const ont = new Set(Object.keys(votesDuVillage()));
   const absents = alivePlayers().filter(p => !ont.has(p.id)).map(p => p.name);
   const egalite = groupes.length > 1 && voix(groupes[0]) === voix(groupes[1]);
-  state.revelation = { groupes, absents, anonyme, egalite, finA: Date.now() + REVELATION_MS, restantMs: null };
+  // Le suspense se joue pendant les dernières secondes : la carte du verdict tombe quand la barre est
+  // vide. Sauf si rien ne le joue : le maire doit trancher, ou l'Idiot se démasque (carte immédiate)
+  const maireTranche = egalite && !!state.mayor && !state.deadPlayers.includes(state.mayor);
+  const enTete = groupes[0] && state.players.find(p => p.name === groupes[0].cible);
+  const idiotEpargne = !egalite && !!enTete && state.roles[enTete.id] === "Idiot" && !state.idiotRevealed;
+  const avanceMs = maireTranche || idiotEpargne ? 0 : SUSPENSE_MS;
+  state.revelation = { groupes, absents, anonyme, egalite, maireTranche, avanceMs, conclue: false, finA: Date.now() + REVELATION_MS, restantMs: null };
   log.info('revelation', groupes.map(g => `${g.cible}:${g.nb + g.corbeau}`).join(' '));
   versMJ("stopHeartbeat");   // le cœur du vote se tait : place aux votes
   state.io.emit("revelationVotes", etatRevelation());
@@ -382,27 +412,27 @@ function lancerRevelation(corbeau) {
 }
 function programmerRevelation(ms) {
   clearTimeout(state.revelationTimeout);
-  state.revelationTimeout = setTimeout(() => { state.revelationTimeout = null; finRevelation(); }, ms);
+  state.revelationTimeout = setTimeout(() => { state.revelationTimeout = null; conclureRevelation(); }, Math.max(0, ms - state.revelation.avanceMs));
 }
 // Ce que les écrans reçoivent (et un écran qui se reconnecte) : les groupes, la fin à l'heure du serveur
 function etatRevelation() {
   const r = state.revelation;
   if (!r) return null;
-  const { restantMs, ...donnees } = r;
-  return { ...donnees, dureeMs: REVELATION_MS, restantMs: restantMs !== null ? restantMs : Math.max(0, r.finA - Date.now()), enPause: restantMs !== null, serverNow: Date.now() };
+  const { groupes, absents, anonyme, egalite, maireTranche, finA, restantMs } = r;
+  return { groupes, absents, anonyme, egalite, maireTranche, finA, dureeMs: REVELATION_MS, restantMs: restantMs !== null ? restantMs : Math.max(0, r.finA - Date.now()), enPause: restantMs !== null, serverNow: Date.now() };
 }
-function finRevelation() {
-  if (!state.revelation || state.phase !== "day" || state.gamePaused) return;
-  clearTimeout(state.revelationTimeout); state.revelationTimeout = null;
-  state.revelation = null;
-  state.io.emit("revelationFin");
+// Le verdict se lance ; les votes restent affichés jusqu'à sa carte (fermerVotesAffiches)
+function conclureRevelation() {
+  const r = state.revelation;
+  if (!r || r.conclue || state.phase !== "day" || state.gamePaused) return;
+  r.conclue = true;
   // Recompté sur l'urne (un joueur reconnecté pendant la révélation a changé d'identifiant)
   conclureVoteDuJour(computeCounts(state.votesDay));
 }
 // La pause gèle la révélation ; la reprise repart du temps restant
 function suspendreRevelation() {
   const r = state.revelation;
-  if (!r || r.restantMs !== null) return;
+  if (!r || r.conclue || r.restantMs !== null) return;
   r.restantMs = Math.max(0, r.finA - Date.now());
   clearTimeout(state.revelationTimeout); state.revelationTimeout = null;
 }
@@ -479,21 +509,24 @@ function lumiereDepouillement(ouverture) {
 // L'état d'un dépouillement en cours, pour un écran qui se reconnecte
 function etatDepouillement() {
   const d = state.depouillement;
-  return d ? { total: d.bulletins.length, vivants: d.vivants, ouverts: d.bulletins.slice(0, d.revele) } : null;
+  return d ? { total: d.bulletins.length, vivants: d.vivants, ouverts: d.bulletins.slice(0, d.revele), conclu: !!d.conclu, egalite: !!d.egalite } : null;
 }
+function publierDepouillement() { state.io.emit("depouillementEtat", etatDepouillement()); }
 
 // Prochaine étape sans appui du MJ : vite en mode autonome, au bout du filet sinon
 function programmerDepouillement() {
   clearTimeout(state.depouillementTimeout);
+  if (!state.depouillement || state.depouillement.conclu) return;
   const auto = state.autoMode || !state.mjPilotedDay;
   state.depouillementTimeout = setTimeout(() => { state.depouillementTimeout = null; bulletinSuivant(); },
     auto ? DEPOUILLEMENT_AUTO_MS : DEPOUILLEMENT_FILET_MS);
 }
 
-// Ouvre le bulletin suivant ; après le dernier, conclut le vote (l'annonce habituelle)
+// Ouvre le bulletin suivant ; après le dernier, conclut le vote (l'annonce habituelle) : les bulletins
+// restent affichés jusqu'à la carte du verdict (fermerVotesAffiches)
 function bulletinSuivant() {
   const d = state.depouillement;
-  if (!d || state.phase !== "day" || state.gamePaused) return;
+  if (!d || d.conclu || state.phase !== "day" || state.gamePaused) return;
   d.dernierAt = Date.now();
   if (d.revele < d.bulletins.length) {
     const b = d.bulletins[d.revele++];
@@ -503,8 +536,8 @@ function bulletinSuivant() {
     return;
   }
   clearTimeout(state.depouillementTimeout); state.depouillementTimeout = null;
-  state.depouillement = null;
-  state.io.emit("depouillementFin");
+  d.conclu = true;
+  publierDepouillement();   // la tablette retire son bouton
   // Recompté sur l'urne, et non sur un relevé fait à la clôture : un joueur qui s'est reconnecté
   // pendant le dépouillement a changé d'identifiant, et l'urne suit (remplacerIdentifiant)
   conclureVoteDuJour(computeCounts(state.votesDay));
@@ -531,9 +564,10 @@ function startDayVote(mode) {
 
   arreterDebat();   // Tour de parole en cours : le vote le remplace
   voteRaccourci = false;
-  // Vote caché (2026-12-13) : toujours, sauf la Main Levée (à table) et le Sablier, qui garde ses votes
-  // visibles (on débat en votant) tant qu'il reste plus de 4 vivants (en dessous : le Dépouillement)
-  state.voteSecret = !effet.mainLevee && (alivePlayers().length <= SEUIL_DEPOUILLEMENT || state.activeCouncilEvent !== "sablier");
+  // Vote caché (2026-12-13) : toujours, sauf la Main Levée (à table), le Vote au Grand Jour (on voit qui
+  // vote contre qui, même à 4 vivants) et le Sablier, qui garde ses votes visibles (on débat en votant)
+  // tant qu'il reste plus de 4 vivants (en dessous : le Dépouillement)
+  state.voteSecret = !effet.mainLevee && !effet.votesVisibles && (alivePlayers().length <= SEUIL_DEPOUILLEMENT || state.activeCouncilEvent !== "sablier");
   clearVoteTimer(); state.lockedVoters.clear(); state.voteMode = mode;
   state.fastResolveTriggered = false;
   // Modes de vote :

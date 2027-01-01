@@ -61,7 +61,7 @@ const boutonJoueur = (action, id) => `#players button[onclick="${action}('${id}'
 // Serveur, navigateurs (un par téléphone), salon, lancement par le MJ et pilote du MJ
 async function preparer(navigateur, port, noms, composition) {
   // La Révélation des votes dure 4 s : assez pour que chaque écran la montre, sans allonger le test
-  const serveur = await demarrerServeur(port, { env: { REVELATION_MS: "4000", QUETE_MIME_MS: "5000", QUETE_CHOIX_MS: "20000", QUETE_RECOMPENSES: "regard" } });
+  const serveur = await demarrerServeur(port, { env: { REVELATION_MS: "4000", QUETE_LECTURE_MS: "5000", QUETE_MIME_MS: "4000", QUETE_CHOIX_MS: "20000", QUETE_RECOMPENSES: "regard" } });
   const ouvrir = async (nom, chemin) => {
     const ctx = await navigateur.createBrowserContext();   // stockage séparé : un téléphone chacun
     const page = await ctx.newPage();
@@ -238,7 +238,7 @@ async function partieVillage(P) {
     // Les loups voient le nombre de voix sur la ligne, jamais qui vote pour qui (2026-11-19)
     check(`nuit ${num} : les loups voient ${tueurs.length} voix sur ${victime}, pas qui vote pour qui`, await tous(tueurs.map(n => tel[n]), p => attendre(p, ([v, n]) => {
       const ligne = document.querySelector(`#players .voix-ligne[data-joueur="${v}"]`);
-      return !!ligne && ligne.textContent === String(n) && getComputedStyle(document.getElementById("votesPanel")).display === "none";
+      return !!ligne && ligne.textContent === String(n) && !document.querySelector("#players .votants > *");
     }, [vid, tueurs.length])));
     check(`nuit ${num} : le MJ voit les votes des loups en haut`, await attendre(mj, v => document.getElementById("wolfVotes").innerText.includes(v), victime));
     await etapeMJ(`nuit ${num} : MJ « Valider l'attaque des loups »`, "Valider l'attaque");
@@ -275,7 +275,7 @@ async function partieVillage(P) {
     check(`jour ${num} : vote caché, pas de voix sur les lignes mais « A voté »`, await attendre(tel[dernier], ([j]) => document.querySelector(`.voix-ligne[data-joueur="${j}"]`).textContent.trim() === "" && document.getElementById("players").innerText.includes("A voté"), [idCondamne]));
     const hauteurApres = await hauteur();
     check(`jour ${num} : les votes reçus ne déplacent pas le bouton « Voter »`, Math.abs(hauteurApres - hauteurAvant) < 1, `${hauteurAvant} puis ${hauteurApres}`);
-    check(`jour ${num} : pas de « qui vote pour qui » pendant le vote`, await tel[dernier].evaluate(() => getComputedStyle(document.getElementById("votesPanel")).display === "none"));
+    check(`jour ${num} : pas de « qui vote pour qui » pendant le vote`, await tel[dernier].evaluate(() => !document.querySelector("#players .votants > *")));
     await clic(tel[dernier], contre);
     await etapeMJ(`jour ${num} : MJ « Terminer le vote »`, "Terminer le vote");
     if (!secret) {
@@ -400,18 +400,19 @@ async function partieQuete(P) {
   const ecran = n => texte(tel[n], "quetePanel"), moitie = [];
   for (const [i, bouton] of ["Premier mot", "Second mot"].entries()) {
     await etapeMJ(`MJ « ${bouton} »`, bouton);
-    await tous(pages, p => attendre(p, () => /Mime ce mot|Regarde/.test(document.getElementById("quetePanel").innerText)));
+    await tous(pages, p => attendre(p, () => /Retiens ce mot|découvre son mot/.test(document.getElementById("quetePanel").innerText)));
     const mots = {};
     for (const n of noms) mots[n] = await tel[n].evaluate(() => (document.querySelector("#quetePanel .quete-mot") || {}).innerText || null);
     const mimes = noms.filter(n => mots[n]), observateurs = noms.filter(n => !mots[n]);
     moitie.push(mimes.join());
     check(`mot ${i + 1} : deux joueurs miment, chacun le sien`, mimes.length === 2 && mots[mimes[0]] !== mots[mimes[1]], mots);
-    // Les deux d'abord : ils ne regardent que le temps du mime
+    // Les deux d'abord, le temps que les mots s'affichent
     const mimeDe = {};
     for (const n of observateurs) {
       const vu = await ecran(n), mime = mimeDe[n] = mimes.find(m => vu.includes(m));
       check(`mot ${i + 1} : ${n} regarde ${mime}, sans son mot`, !!mime && !(await tel[n].evaluate(m => document.documentElement.innerHTML.includes(">" + m + "<"), mots[mime])), vu);
     }
+    check(`mot ${i + 1} : pendant le mime, celui qui mime ne voit que le temps`, await tous(mimes.map(n => tel[n]), p => attendre(p, () => /^\s*\d+ s\s*$/.test(document.getElementById("quetePanel").innerText))), await ecran(mimes[0]));
     for (const n of observateurs) {
       const mime = mimeDe[n];
       check(`mot ${i + 1} : ${n} a six mots au choix`, await attendre(tel[n], () => document.querySelectorAll("#quetePanel .quete-mots button").length === 6));

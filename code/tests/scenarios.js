@@ -1046,6 +1046,7 @@ const s26 = () => scenario("S26", "Le Dépouillement : vote secret à 4 vivants,
   const resultatP = attendre(mj, "dayVoteResult", 20000);
   mj.emit("lockDayVotes");
   const resultat = await resultatP.catch(() => null);
+  await sleep(200);   // les bulletins se ferment juste après la carte
   const suite = l => l.filter(x => x.e.startsWith("depouillement")).map(x => x.e === "depouillementBulletin" ? `${x.d.index}:${x.d.de}→${x.d.vers}` : x.e);
   const attendu = ["depouillementDebut", "1", "2", "3", "4", "depouillementFin"];
   const forme = l => suite(l).map(t => t.split(":")[0]);
@@ -1056,6 +1057,8 @@ const s26 = () => scenario("S26", "Le Dépouillement : vote secret à 4 vivants,
     bulletins.filter(b => b.vers === cible.name).length === 3 && bulletins.filter(b => b.vers === temoin.name && b.de === cible.name).length === 1, JSON.stringify(bulletins));
   const debut = recu.temoin.find(x => x.e === "depouillementDebut");
   check("S26-la feuille de pointage liste les 4 vivants", debut && debut.d.total === 4 && debut.d.vivants.length === 4, JSON.stringify(debut && debut.d));
+  const fin = recu.temoin.map(x => x.e).filter(e => ["dayVoteResult", "depouillementFin"].includes(e));
+  check("S26-les bulletins restent jusqu'à la carte du verdict", fin.join() === "dayVoteResult,depouillementFin", fin.join());
   check("S26-puis l'annonce habituelle, avec la cible", resultat && resultat.id === cible.s.id, JSON.stringify(resultat));
 });
 
