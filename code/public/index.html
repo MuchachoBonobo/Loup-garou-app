@@ -318,8 +318,12 @@
 <script src="/js/revelation.js"></script>
 <script src="/js/quete.js"></script>
 <script>
-// Serveur tout proche : un essai de connexion sans réponse au bout de 5 s est abandonné (20 s par défaut)
-const socket = io({ timeout: 5000, reconnectionDelayMax: 2000 });
+// Serveur tout proche : un essai de connexion sans réponse au bout de 5 s est abandonné (20 s par défaut).
+// requestTimeout : la bibliothèque abandonne l'essai sans annuler sa requête. Un téléphone passé en 4G en
+// laissait une de plus toutes les 7 s ; à la sixième, le navigateur n'en lançait plus aucune, et le
+// téléphone revenu sur le Wi-Fi restait coupé jusqu'au rechargement (Alexandre, 2027-01-01). 8 s : plus que
+// les 5 s entre deux signaux du serveur, pour ne jamais couper une attente normale.
+const socket = io({ timeout: 5000, reconnectionDelayMax: 2000, requestTimeout: 8000 });
 
 // ===== IDENTITÉ DU JOUEUR, PROPRE À CET ONGLET =====
 // Le prénom et la photo servent à se reconnecter après une coupure (écran verrouillé,

@@ -25,6 +25,9 @@ const { check, bilan, arret } = compteur();
     return p;
   };
   const valeur = (p, f, ...a) => p.evaluate(f, ...a);
+  // Vrai dès que la page le montre, 5 s au plus : un délai fixe échouait quand l'ordinateur était chargé
+  const bientot = (p, f, ...a) => p.waitForFunction(f, { timeout: 5000, polling: 50 }, ...a).then(() => true, () => false);
+  const placeDAnnie = () => socket.connected && players.some(p => p.id === socket.id && p.name === "Annie");
   const BOUTON = "#lobby > button[onclick='join()']";
   const joueurs = [];
   try {
@@ -56,13 +59,14 @@ const { check, bilan, arret } = compteur();
 
     console.log("\n▶ Le même téléphone, deux pages");
     const deuxieme = await telephone();
-    await valeur(deuxieme, () => { document.getElementById("name").value = "Annie"; });
-    await deuxieme.click(BOUTON); await sleep(600);
-    check("QR code rescanné sans fermer l'ancienne page : son prénom n'est pas « déjà pris »", await valeur(deuxieme, () => document.getElementById("status").innerText === "" && players.some(p => p.id === socket.id && p.name === "Annie")) && joueurs.length === 4);
-    check("l'ancienne page le dit : connexion perdue, le Wi-Fi à vérifier", await valeur(tel, () => getComputedStyle(document.getElementById("offlineBanner")).display === "flex" && document.getElementById("offlineBanner").innerText.includes("La nuit du village")));
+    await valeur(deuxieme, () => { document.getElementById("introScreen").click(); document.getElementById("name").value = "Annie"; });
+    await bientot(deuxieme, () => socket.connected && getComputedStyle(document.getElementById("introScreen")).display === "none");
+    await deuxieme.click(BOUTON);
+    check("QR code rescanné sans fermer l'ancienne page : son prénom n'est pas « déjà pris »", await bientot(deuxieme, placeDAnnie) && await valeur(deuxieme, () => document.getElementById("status").innerText === "") && joueurs.length === 4);
+    check("l'ancienne page le dit : connexion perdue, le Wi-Fi à vérifier", await bientot(tel, () => getComputedStyle(document.getElementById("offlineBanner")).display === "flex" && document.getElementById("offlineBanner").innerText.includes("La nuit du village")));
     await deuxieme.close(); await tel.bringToFront();
-    await valeur(tel, () => { document.dispatchEvent(new Event("visibilitychange")); }); await sleep(900);
-    check("l'ancienne page, regardée de nouveau, reprend la place", await valeur(tel, () => socket.connected && players.some(p => p.id === socket.id && p.name === "Annie")) && joueurs.length === 4);
+    await valeur(tel, () => { document.dispatchEvent(new Event("visibilitychange")); });
+    check("l'ancienne page, regardée de nouveau, reprend la place", await bientot(tel, placeDAnnie) && joueurs.length === 4);
 
     console.log("\n▶ Wi-Fi quitté sans prévenir");
     const ancienId = await valeur(tel, () => { const id = socket.id; socket.io.engine.transport.ws.onmessage = () => {}; return id; });
